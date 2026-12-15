@@ -1,0 +1,6 @@
+{
+    "apkUrl":  "https://biipod.pages.dev/BiiPod-TV-latest.apk",
+    "versionCode":  5,
+    "version":  "1.0.4",
+    "notes":  "BiiPod TV v1.0.4: Bam Cap nhat tu kiem tra \u0026 cai ngay (khong roi o nhap URL/server), sua chon video lien quan, chong treo Dang tai dem (chunked 2MB + watchdog) va sua vien card TV."
+}

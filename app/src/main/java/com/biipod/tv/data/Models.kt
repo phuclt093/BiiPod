@@ -1,0 +1,218 @@
+package com.biipod.tv.data
+
+import kotlinx.serialization.Serializable
+
+enum class SourceMode(val key: String, val label: String) {
+    DIRECT("direct", "Trực tiếp (Không cần PC)"),
+    SERVER("server", "Server ViTube / BiiPod");
+
+    companion object {
+        fun fromKey(k: String?): SourceMode =
+            entries.firstOrNull { it.key.equals(k, ignoreCase = true) } ?: DIRECT
+    }
+}
+
+@Serializable
+data class Author(
+    val name: String = "",
+    val id: String = "",
+    val avatar: String = "",
+)
+
+@Serializable
+data class VideoItem(
+    val id: String = "",
+    val title: String = "",
+    val thumbnail: String = "",
+    val durationText: String = "",
+    val durationSec: Long = 0L,
+    val viewsText: String = "",
+    val publishedText: String = "",
+    val isLive: Boolean = false,
+    val author: Author = Author(),
+    val watchedMs: Long = 0L,
+    val totalMs: Long = 0L,
+) {
+    val watchProgress: Float
+        get() = if (totalMs > 10_000L && watchedMs > 0L) {
+            (watchedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+}
+
+@Serializable
+data class StreamFormat(
+    val url: String = "",
+    val itag: Int = 0,
+    val mimeType: String = "",
+    val codecs: String = "",
+    val bitrate: Int = 0,
+    val width: Int? = null,
+    val height: Int? = null,
+    val fps: Int? = null,
+    val label: String = "",
+) {
+    val isH264: Boolean
+        get() = codecs.startsWith("avc", ignoreCase = true) ||
+            (codecs.isBlank() && mimeType.contains("mp4", ignoreCase = true))
+
+    val isAac: Boolean
+        get() = codecs.startsWith("mp4a", ignoreCase = true) ||
+            (codecs.isBlank() && (mimeType.contains("mp4", ignoreCase = true) || mimeType.contains("m4a", ignoreCase = true)))
+}
+
+@Serializable
+data class StreamsResponse(
+    val id: String = "",
+    val source: String = "",
+    val title: String = "",
+    val description: String = "",
+    val uploader: String = "",
+    val thumbnail: String = "",
+    val duration: Long = 0L,
+    val isLive: Boolean = false,
+    val hls: String? = null,
+    val dash: String? = null,
+    val video: List<StreamFormat> = emptyList(),
+    val audio: List<StreamFormat> = emptyList(),
+    val muxed: List<StreamFormat> = emptyList(),
+    val related: List<VideoItem> = emptyList(),
+    val error: String? = null,
+) {
+    /** Các mức độ phân giải thực có (để người dùng đổi chất lượng ngay trong trình phát) */
+    fun availableHeights(forceH264: Boolean): List<Int> {
+        val pool = if (forceH264) {
+            video.filter { it.isH264 }.ifEmpty { video }
+        } else video
+        val fromAdaptive = pool.mapNotNull { it.height }.filter { it > 0 }
+        val fromMuxed = muxed.mapNotNull { it.height }.filter { it > 0 }
+        return (fromAdaptive + fromMuxed).distinct().sortedDescending()
+    }
+
+    fun pickVideo(maxHeight: Int, forceH264: Boolean): StreamFormat? {
+        if (video.isEmpty()) return null
+        val codecPool = if (forceH264) {
+            video.filter { it.isH264 }.ifEmpty { video }
+        } else video
+        val underCap = codecPool.filter { (it.height ?: 0) in 1..maxHeight }
+        return (underCap.ifEmpty { codecPool })
+            .sortedWith(
+                compareByDescending<StreamFormat> { it.height ?: 0 }
+                    .thenByDescending { if (forceH264 && it.isH264) 1 else 0 }
+                    .thenByDescending { it.fps ?: 0 }
+                    .thenByDescending { it.bitrate }
+            )
+            .firstOrNull()
+    }
+
+    fun pickAudio(forceH264: Boolean): StreamFormat? {
+        if (audio.isEmpty()) return null
+        val pool = if (forceH264) {
+            audio.filter { it.isAac }.ifEmpty { audio }
+        } else audio
+        // Ưu tiên mức ~128kbps mượt mà, tải nhanh trên TV Box
+        val targetBps = 128_000
+        return pool.minByOrNull { kotlin.math.abs(it.bitrate - targetBps) } ?: pool.firstOrNull()
+    }
+
+    fun pickMuxed(maxHeight: Int): StreamFormat? {
+        if (muxed.isEmpty()) return null
+        val underCap = muxed.filter { (it.height ?: 0) in 1..maxHeight }
+        return (underCap.ifEmpty { muxed }).maxByOrNull { it.height ?: 0 }
+    }
+}
+
+@Serializable
+data class FeedResponse(
+    val videos: List<VideoItem> = emptyList(),
+    val label: String = "",
+    val error: String? = null,
+)
+
+@Serializable
+data class SearchResponse(
+    val videos: List<VideoItem> = emptyList(),
+    val error: String? = null,
+)
+
+@Serializable
+data class RelatedResponse(
+    val videos: List<VideoItem> = emptyList(),
+)
+
+@Serializable
+data class User(
+    val id: String = "",
+    val email: String = "",
+    val name: String = "",
+)
+
+@Serializable
+data class AuthResponse(
+    val user: User? = null,
+    val error: String? = null,
+)
+
+@Serializable
+data class LibraryResponse(
+    val items: List<VideoItem> = emptyList(),
+)
+
+data class Topic(
+    val key: String,
+    val label: String,
+    val query: String,
+    val isTrending: Boolean = false,
+)
+
+val BIIPOD_TOPICS: List<Topic> = listOf(
+    Topic("trending", "Thịnh hành Việt Nam", "thịnh hành việt nam mới nhất", isTrending = true),
+    Topic("music", "Âm nhạc", "nhạc trẻ hay mới nhất việt nam"),
+    Topic("movies", "Phim & Hoạt hình", "phim hay thuyết minh review phim"),
+    Topic("news", "Tin tức hôm nay", "tin tức thời sự việt nam mới nhất hôm nay"),
+    Topic("sports", "Thể thao & Bóng đá", "bóng đá highlights thể thao mới nhất"),
+    Topic("comedy", "Hài kịch & Giải trí", "hài kịch giải trí việt nam"),
+    Topic("kids", "Thiếu nhi", "hoạt hình thiếu nhi việt nam"),
+    Topic("gaming", "Trò chơi", "gameplay game hay việt nam"),
+    Topic("food", "Ẩm thực", "ẩm thực nấu ăn ngon việt nam"),
+    Topic("travel", "Du lịch & Khám phá", "du lịch vlog khám phá việt nam"),
+    Topic("tech", "Công nghệ", "đánh giá công nghệ mới nhất"),
+    Topic("podcast", "Podcast & Trò chuyện", "podcast trò chuyện hay"),
+    Topic("learning", "Học tập & Kiến thức", "kiến thức khoa học giải thích"),
+    Topic("live", "Trực tiếp", "trực tiếp live việt nam"),
+)
+
+val QUICK_SEARCH_CHIPS: List<String> = listOf(
+    "Nhạc trẻ mới nhất",
+    "Nhạc Bolero trữ tình",
+    "Phim hành động thuyết minh",
+    "Tin tức hôm nay",
+    "Bóng đá highlights",
+    "Hài Trấn Thành",
+    "Hoạt hình Doraemon",
+    "Nhạc Lofi chill",
+    "Karaoke nhạc vàng",
+    "Ẩm thực đường phố",
+)
+
+fun formatDuration(seconds: Long): String {
+    if (seconds <= 0L) return ""
+    val h = seconds / 3600
+    val m = (seconds % 3600) / 60
+    val s = seconds % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, s) else "%d:%02d".format(m, s)
+}
+
+fun formatMs(ms: Long): String {
+    if (ms <= 0L) return "0:00"
+    return formatDuration(ms / 1000L)
+}
+
+fun formatViewCount(count: Long): String {
+    if (count <= 0L) return ""
+    return when {
+        count >= 1_000_000_000L -> String.format("%.1f T lượt xem", count / 1_000_000_000.0)
+        count >= 1_000_000L -> String.format("%.1f Tr lượt xem", count / 1_000_000.0)
+        count >= 1_000L -> String.format("%.0f N lượt xem", count / 1_000.0)
+        else -> "$count lượt xem"
+    }
+}

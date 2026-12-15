@@ -1,0 +1,68 @@
+name: Build & Release BiiPod TV APK
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  android-tv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cài JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Chuẩn bị Gradle Cache & Keystore
+        run: |
+          chmod +x gradlew
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkey -v -keystore ~/.android/debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Build BiiPod TV Release APK
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Đổi tên APK theo phiên bản
+        run: |
+          VER="$(tr -d '[:space:]' < VERSION)"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+          fi
+          mkdir -p release-out
+          cp app/build/outputs/apk/release/app-release.apk "release-out/BiiPod-TV-v${VER}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biipod-tv-apk
+          path: release-out/BiiPod-TV-*.apk
+
+  release:
+    needs: [android-tv]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Xuất bản GitHub Release (Android TV Box APK)
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-files/*
+          body: |
+            ## BiiPod TV — Trình phát YouTube không quảng cáo cho Android TV Box (MIT)
+            - **Android TV Box (Android 5.0+):** Tải `BiiPod-TV-*.apk` (hoặc bấm **🔄 Cập nhật** trực tiếp trong app BiiPod trên TV Box).

@@ -1,0 +1,94 @@
+package com.biipod.tv.data
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.biipodPrefs by preferencesDataStore(name = "biipod_settings")
+
+data class AppSettingsSnapshot(
+    val mode: SourceMode = SourceMode.DIRECT,
+    val serverUrl: String = "",
+    val updateUrl: String = "",
+    val maxHeight: Int = 720,
+    val forceH264: Boolean = true,
+    val autoPlayNext: Boolean = true,
+    val playbackSpeed: Float = 1.0f,
+    val audioOnlyDefault: Boolean = false,
+)
+
+object BiiPodSettings {
+    private val KEY_MODE = stringPreferencesKey("source_mode")
+    private val KEY_SERVER = stringPreferencesKey("server_url")
+    private val KEY_UPDATE_URL = stringPreferencesKey("update_url")
+    private val KEY_MAX_HEIGHT = intPreferencesKey("max_height")
+    private val KEY_FORCE_H264 = booleanPreferencesKey("force_h264")
+    private val KEY_AUTO_NEXT = booleanPreferencesKey("auto_play_next")
+    private val KEY_SPEED = floatPreferencesKey("playback_speed")
+    private val KEY_AUDIO_ONLY = booleanPreferencesKey("audio_only_default")
+
+    fun observe(ctx: Context): Flow<AppSettingsSnapshot> =
+        ctx.applicationContext.biipodPrefs.data.map { p ->
+            AppSettingsSnapshot(
+                mode = SourceMode.fromKey(p[KEY_MODE]),
+                serverUrl = p[KEY_SERVER].orEmpty(),
+                updateUrl = p[KEY_UPDATE_URL].orEmpty(),
+                // Mặc định 720p + H.264 cho TV Box giá rẻ (Amlogic/Allwinner) mượt không giật
+                maxHeight = p[KEY_MAX_HEIGHT] ?: 720,
+                forceH264 = p[KEY_FORCE_H264] ?: true,
+                autoPlayNext = p[KEY_AUTO_NEXT] ?: true,
+                playbackSpeed = p[KEY_SPEED] ?: 1.0f,
+                audioOnlyDefault = p[KEY_AUDIO_ONLY] ?: false,
+            )
+        }
+
+    suspend fun setMode(ctx: Context, mode: SourceMode) {
+        ctx.applicationContext.biipodPrefs.edit { it[KEY_MODE] = mode.key }
+    }
+
+    suspend fun setServerUrl(ctx: Context, rawUrl: String) {
+        ctx.applicationContext.biipodPrefs.edit { it[KEY_SERVER] = normalizeServerUrl(rawUrl) }
+    }
+
+    suspend fun setUpdateUrl(ctx: Context, rawUrl: String) {
+        ctx.applicationContext.biipodPrefs.edit { it[KEY_UPDATE_URL] = rawUrl.trim() }
+    }
+
+    suspend fun setMaxHeight(ctx: Context, height: Int) {
+        ctx.applicationContext.biipodPrefs.edit { it[KEY_MAX_HEIGHT] = height }
+    }
+
+    suspend fun setForceH264(ctx: Context, force: Boolean) {
+        ctx.applicationContext.biipodPrefs.edit { it[KEY_FORCE_H264] = force }
+    }
+
+    suspend fun setAutoPlayNext(ctx: Context, enabled: Boolean) {
+        ctx.applicationContext.biipodPrefs.edit { it[KEY_AUTO_NEXT] = enabled }
+    }
+
+    suspend fun setPlaybackSpeed(ctx: Context, speed: Float) {
+        ctx.applicationContext.biipodPrefs.edit { it[KEY_SPEED] = speed }
+    }
+
+    suspend fun setAudioOnlyDefault(ctx: Context, enabled: Boolean) {
+        ctx.applicationContext.biipodPrefs.edit { it[KEY_AUDIO_ONLY] = enabled }
+    }
+
+    fun normalizeServerUrl(raw: String): String {
+        val trimmed = raw.trim().trimEnd('/')
+        if (trimmed.isEmpty()) return ""
+        return if (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            trimmed
+        } else {
+            "http://$trimmed"
+        }
+    }
+}

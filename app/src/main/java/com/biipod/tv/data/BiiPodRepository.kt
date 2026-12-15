@@ -1,0 +1,166 @@
+package com.biipod.tv.data
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import okhttp3.OkHttpClient
+
+/**
+ * Trung tâm điều phối dữ liệu cho BiiPod TV:
+ * - Chế độ Trực tiếp (mặc định): NewPipeExtractor chạy thẳng trên TV Box + Thư viện cục bộ.
+ * - Chế độ Server: gọi API của server ViTube/BiiPod + đồng bộ tài khoản / thư viện.
+ */
+object BiiPodRepository {
+    val sharedHttp: OkHttpClient by lazy { DirectYouTubeSource.createSharedOkHttp() }
+    val direct: DirectYouTubeSource by lazy { DirectYouTubeSource(sharedHttp) }
+
+    @Volatile
+    private var localLib: LocalLibrary? = null
+
+    private var serverClient: ServerApiClient? = null
+    private var serverBase: String = ""
+
+    private val _user = MutableStateFlow<User?>(null)
+    val user: StateFlow<User?> = _user
+
+    fun library(ctx: Context): LocalLibrary {
+        localLib?.let { return it }
+        return synchronized(this) {
+            localLib ?: LocalLibrary(ctx.applicationContext).also { localLib = it }
+        }
+    }
+
+    private fun serverApi(url: String): ServerApiClient {
+        val norm = BiiPodSettings.normalizeServerUrl(url)
+        val cur = serverClient
+        if (cur != null && serverBase == norm) return cur
+        cur?.close()
+        return ServerApiClient(norm).also {
+            serverClient = it
+            serverBase = norm
+        }
+    }
+
+    suspend fun currentSettings(ctx: Context): AppSettingsSnapshot =
+        BiiPodSettings.observe(ctx).first()
+
+    suspend fun feed(ctx: Context, topic: Topic, forceRefresh: Boolean = false): FeedResponse {
+        val cfg = currentSettings(ctx)
+        return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+            runCatching { serverApi(cfg.serverUrl).feed(topic.key) }
+                .getOrElse { FeedResponse(error = "Không kết nối được server: ${it.message}") }
+        } else {
+            direct.feed(topic, forceRefresh)
+        }
+    }
+
+    suspend fun search(ctx: Context, query: String): SearchResponse {
+        library(ctx).addSearchQuery(query)
+        val cfg = currentSettings(ctx)
+        return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+            runCatching { serverApi(cfg.serverUrl).search(query) }
+                .getOrElse { SearchResponse(error = "Lỗi tìm kiếm server: ${it.message}") }
+        } else {
+            direct.search(query)
+        }
+    }
+
+    suspend fun suggest(ctx: Context, query: String): List<String> {
+        val cfg = currentSettings(ctx)
+        return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+            serverApi(cfg.serverUrl).suggest(query).ifEmpty { direct.suggest(query) }
+        } else {
+            direct.suggest(query)
+        }
+    }
+
+    suspend fun streams(ctx: Context, videoId: String, fresh: Boolean = false): StreamsResponse {
+        val cfg = currentSettings(ctx)
+        return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+            runCatching {
+                val res = serverApi(cfg.serverUrl).streams(videoId, cfg.maxHeight, cfg.forceH264, fresh)
+                res
+            }.getOrElse {
+                StreamsResponse(id = videoId, error = "Không gọi được server: ${it.message}")
+            }
+        } else {
+            direct.streams(videoId, fresh)
+        }
+    }
+
+    suspend fun related(ctx: Context, videoId: String, fallbackFromStream: List<VideoItem>): List<VideoItem> {
+        if (fallbackFromStream.isNotEmpty()) return fallbackFromStream
+        val cfg = currentSettings(ctx)
+        return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+            runCatching { serverApi(cfg.serverUrl).related(videoId).videos }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+    }
+
+    suspend fun recordWatch(ctx: Context, video: VideoItem, watchedMs: Long = 0L, totalMs: Long = 0L) {
+        library(ctx).recordWatch(video, watchedMs, totalMs)
+        val cfg = currentSettings(ctx)
+        if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank() && _user.value != null) {
+            serverApi(cfg.serverUrl).libraryUpsert("history", video)
+        }
+    }
+
+    suspend fun toggleLater(ctx: Context, video: VideoItem): Boolean {
+        val added = library(ctx).toggleLater(video)
+        val cfg = currentSettings(ctx)
+        if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank() && _user.value != null) {
+            if (added) serverApi(cfg.serverUrl).libraryUpsert("later", video)
+            else serverApi(cfg.serverUrl).libraryRemove("later", video.id)
+        }
+        return added
+    }
+
+    suspend fun toggleLiked(ctx: Context, video: VideoItem): Boolean {
+        val added = library(ctx).toggleLiked(video)
+        val cfg = currentSettings(ctx)
+        if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank() && _user.value != null) {
+            if (added) serverApi(cfg.serverUrl).libraryUpsert("liked", video)
+            else serverApi(cfg.serverUrl).libraryRemove("liked", video.id)
+        }
+        return added
+    }
+
+    suspend fun serverLibrary(ctx: Context, listKey: String): List<VideoItem> {
+        val cfg = currentSettings(ctx)
+        if (cfg.mode != SourceMode.SERVER || cfg.serverUrl.isBlank() || _user.value == null) return emptyList()
+        return runCatching { serverApi(cfg.serverUrl).library(listKey).items }.getOrDefault(emptyList())
+    }
+
+    suspend fun refreshUser(ctx: Context) {
+        val cfg = currentSettings(ctx)
+        if (cfg.mode != SourceMode.SERVER || cfg.serverUrl.isBlank()) {
+            _user.value = null
+            return
+        }
+        _user.value = runCatching { serverApi(cfg.serverUrl).me().user }.getOrNull()
+    }
+
+    suspend fun loginServer(ctx: Context, email: String, password: String): AuthResponse {
+        val cfg = currentSettings(ctx)
+        if (cfg.serverUrl.isBlank()) return AuthResponse(error = "Chưa cấu hình địa chỉ server")
+        val res = runCatching { serverApi(cfg.serverUrl).login(email, password) }
+            .getOrElse { return AuthResponse(error = "Không kết nối được tới server") }
+        if (res.user != null) _user.value = res.user
+        return res
+    }
+
+    suspend fun logoutServer(ctx: Context) {
+        val cfg = currentSettings(ctx)
+        if (cfg.serverUrl.isNotBlank()) serverApi(cfg.serverUrl).logout()
+        _user.value = null
+    }
+
+    suspend fun testServer(url: String): Boolean {
+        val tmp = ServerApiClient(url)
+        val ok = tmp.ping()
+        tmp.close()
+        return ok
+    }
+}

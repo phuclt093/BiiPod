@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android TV Leanback Banner 320x180dp — BiiPod Obsidian + Coral-Ember -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <!-- Nền Obsidian tối sang trọng -->
+    <path
+        android:fillColor="#0E1017"
+        android:pathData="M0,0h320v180h-320z" />
+    <!-- Điểm sáng nền nhẹ -->
+    <path
+        android:fillColor="#171B26"
+        android:pathData="M18,16h284a16,16 0 0 1 16,16v116a16,16 0 0 1 -16,16h-284a16,16 0 0 1 -16,-16v-116a16,16 0 0 1 16,-16z" />
+    <!-- Biểu tượng Play Coral-Ember -->
+    <path
+        android:fillColor="#FF5A36"
+        android:pathData="M62,56h56a14,14 0 0 1 14,14v40a14,14 0 0 1 -14,14h-56a14,14 0 0 1 -14,-14v-40a14,14 0 0 1 14,-14z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M81,74l24,16l-24,16z" />
+    <!-- Chữ BiiPod tối giản vector -->
+    <!-- B -->
+    <path
+        android:fillColor="#F4F6FB"
+        android:pathData="M150,66h17a10,10 0 0 1 0,20h-17z M150,86h19a11,11 0 0 1 0,22h-19z M150,66h8v42h-8z" />
+    <!-- i i -->
+    <path
+        android:fillColor="#FF5A36"
+        android:pathData="M186,65h7v7h-7z M186,77h7v31h-7z M199,65h7v7h-7z M199,77h7v31h-7z" />
+    <!-- P -->
+    <path
+        android:fillColor="#F4F6FB"
+        android:pathData="M214,66h18a12,12 0 0 1 0,24h-10v18h-8z M222,74v8h9a4,4 0 0 0 0,-8z" />
+    <!-- o -->
+    <path
+        android:fillColor="#9AA3B8"
+        android:pathData="M250,76a16,16 0 1 1 0,32a16,16 0 1 1 0,-32z M250,83a9,9 0 1 0 0,18a9,9 0 1 0 0,-18z" />
+    <!-- d -->
+    <path
+        android:fillColor="#9AA3B8"
+        android:pathData="M285,64h7v44h-7v-4a12,12 0 1 1 0,-20z M279,84a8,8 0 1 0 0,16a8,8 0 1 0 0,-16z" />
+</vector>

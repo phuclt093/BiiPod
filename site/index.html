@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BiiPod TV — Tải APK cho Android TV Box</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; flex-direction: column;
+      background: radial-gradient(760px 380px at 50% -10%, rgba(255, 90, 54, .16), transparent 70%), #0d0e14;
+      color: #f5f7fc; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    nav.suite {
+      display: flex; justify-content: center; gap: 18px; padding: 12px 16px;
+      border-bottom: 1px solid #1f2434; font-size: 13px; background: rgba(13,14,20,.85);
+    }
+    nav.suite a { color: #9ea6bc; text-decoration: none; font-weight: 600; }
+    nav.suite a:hover, nav.suite a.on { color: #ff6b4a; }
+    .stage {
+      flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 18px;
+    }
+    .card {
+      width: 100%; max-width: 560px; background: #171a24; border: 1px solid #2a2f42;
+      border-radius: 20px; padding: 34px 28px; text-align: center;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
+    }
+    .badge {
+      display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px;
+      border-radius: 999px; background: rgba(255, 90, 54, .14); color: #ff7a59;
+      font-size: 13px; font-weight: 700; margin-bottom: 16px;
+    }
+    h1 { margin: 0 0 10px; font-size: 32px; letter-spacing: -0.5px; }
+    p.sub { margin: 0 0 26px; color: #9ea6bc; font-size: 15px; line-height: 1.55; }
+    .btn {
+      display: inline-block; width: 100%; padding: 15px 22px; border-radius: 14px;
+      background: linear-gradient(135deg, #ff3b5c, #ff6b35); color: #fff;
+      font-size: 17px; font-weight: 700; text-decoration: none;
+      box-shadow: 0 12px 28px rgba(255, 90, 54, .32);
+    }
+    .btn:hover { filter: brightness(1.07); }
+    .meta {
+      margin-top: 18px; display: flex; justify-content: center; flex-wrap: wrap;
+      gap: 14px; font-size: 13px; color: #9ea6bc;
+    }
+    .notes {
+      margin-top: 22px; padding: 14px 16px; border-radius: 12px;
+      background: #0d0e14; border: 1px solid #262b3d; text-align: left;
+      font-size: 13.5px; color: #c8d0e4; line-height: 1.55;
+    }
+    code { color: #ff8c6b; }
+  </style>
+</head>
+<body>
+  <nav class="suite" aria-label="Bộ công cụ Pod">
+    <a href="https://offitpod.pages.dev">OffitPod</a>
+    <a href="https://snappod.pages.dev">SnapPod</a>
+    <a href="https://keypod.pages.dev">KeyPod</a>
+    <a href="https://fone-browser.pages.dev">Fone</a>
+    <a class="on" href="index.html">BiiPod TV</a>
+  </nav>
+  <div class="stage">
+    <main class="card">
+      <div class="badge" id="verBadge">BiiPod TV · Đang tải thông tin…</div>
+      <h1>BiiPod cho Android TV Box</h1>
+      <p class="sub">Xem YouTube không quảng cáo tối ưu cho Android TV Box RAM 1–2GB. Chạy trực tiếp không cần PC, điều khiển mượt bằng Remote và tự cập nhật 1 chạm.</p>
+      <a class="btn" id="dlBtn" href="BiiPod-TV-latest.apk">⬇ Tải BiiPod TV (.apk)</a>
+      <div class="meta">
+        <span>Android 5.0+ (API 21)</span>
+        <span>·</span>
+        <span>~4 MB</span>
+        <span>·</span>
+        <span>H.264 / 720p–4K</span>
+      </div>
+      <div class="notes" id="notesBox">
+        <strong>Cập nhật 1 chạm trên TV Box:</strong><br />
+        Mở ứng dụng BiiPod trên TV Box → bấm <strong>🔄 Cập nhật</strong> để tự động tải và cài phiên bản mới nhất từ <code>biipod.pages.dev</code>.
+      </div>
+    </main>
+  </div>
+  <script>
+    fetch('update.json?t=' + Date.now())
+      .then(r => r.json())
+      .then(d => {
+        if (d.version) document.getElementById('verBadge').textContent = 'BiiPod TV · v' + d.version + (d.versionCode ? ' (build ' + d.versionCode + ')' : '');
+        if (d.apkUrl) document.getElementById('dlBtn').href = d.apkUrl;
+        if (d.notes) document.getElementById('notesBox').innerHTML = '<strong>Ghi chú bản v' + d.version + ':</strong><br/>' + d.notes;
+      })
+      .catch(() => {});
+  </script>
+</body>
+</html>
