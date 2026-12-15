@@ -56,16 +56,21 @@ import kotlinx.coroutines.launch
 private val SPEEDS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
 
 /**
- * Trình phát BiiPod tối ưu chuyên biệt cho Android TV Box:
- * - DefaultLoadControl tiết kiệm RAM (an toàn cho box 1–2GB) + khởi phát nhanh 1.5s
- * - Giữ màn hình sáng khi phát (FLAG_KEEP_SCREEN_ON)
- * - Tự lưu & khôi phục vị trí xem dở
- * - Điều khiển Remote TV đầy đủ:
- *     OK / Enter     : Phát / Tạm dừng (hoặc chuyển ngay khi đang đếm ngược)
- *     Trái / Phải    : Tua -10s / +10s
- *     Lên            : Thanh thao tác nhanh (Chất lượng, Tốc độ, Chỉ nghe, Xem sau, Thích, Thử lại)
- *     Xuống          : Hàng Video liên quan (đè lên video, không resize decoder)
- *     Back           : Đóng bảng phụ / Thoát trình phát
+ * Trình phát BiiPod TV kiểu YouTube TV thống nhất, gọn gàng:
+ * - Thanh công cụ nằm chung ngay trong khung HUD đáy cùng thanh tiến trình (không tách thành menu riêng phía trên).
+ * - Thông báo "Đang tải đệm…" nằm gọn ở góc trên bên phải để không cản tầm nhìn video.
+ * - Điều khiển Remote TV trực quan:
+ *     Khi ẩn HUD:
+ *       OK / Enter   : Phát / Tạm dừng & hiện HUD
+ *       Trái / Phải  : Tua nhanh -10s / +10s
+ *       Lên          : Hiện thanh điều khiển & công cụ
+ *       Xuống        : Mở hàng Video liên quan
+ *       Back         : Thoát trình phát
+ *     Khi đang hiện HUD:
+ *       Trái / Phải  : Chọn giữa các nút công cụ (Phát/Dừng, Chất lượng, Tốc độ, Chỉ nghe, Xem sau, Thích, Tải lại)
+ *       OK           : Kích hoạt nút đang chọn
+ *       Xuống        : Chuyển xuống hàng Video liên quan
+ *       Lên / Back   : Ẩn HUD (hoặc đóng bảng chọn chất lượng)
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -77,7 +82,7 @@ fun BiiPodPlayerScreen(
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var status by remember(video.id) { mutableStateOf("Đang lấy luồng phát…") }
+    var status by remember(video.id) { mutableStateOf("Đang lấy luồng…") }
     var errorText by remember(video.id) { mutableStateOf<String?>(null) }
     var badge by remember(video.id) { mutableStateOf("") }
     var streamData by remember(video.id) { mutableStateOf<StreamsResponse?>(null) }
@@ -94,8 +99,10 @@ fun BiiPodPlayerScreen(
     var retryNonce by remember(video.id) { mutableIntStateOf(0) }
 
     var showControls by remember { mutableStateOf(true) }
-    var showQuickBar by remember { mutableStateOf(false) }
+    var showQualityRow by remember { mutableStateOf(false) }
     var showRelated by remember { mutableStateOf(false) }
+    var hudTick by remember { mutableIntStateOf(0) }
+
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
     var ended by remember(video.id) { mutableStateOf(false) }
@@ -111,15 +118,16 @@ fun BiiPodPlayerScreen(
     val isLiked = libState.liked.any { it.id == video.id }
 
     val rootFocus = remember { FocusRequester() }
-    val quickBarFocus = remember { FocusRequester() }
+    val playBtnFocus = remember { FocusRequester() }
+    val qualityFocus = remember { FocusRequester() }
     val relatedFocus = remember { FocusRequester() }
     var autoRetriedStall by remember(video.id) { mutableStateOf(false) }
 
-    // Đảm bảo nút Back trên mọi loại remote TV (kể cả remote hồng ngoại) luôn đóng bảng phụ hoặc thoát trình phát
     BackHandler {
         when {
-            showQuickBar -> showQuickBar = false
+            showQualityRow -> showQualityRow = false
             showRelated -> showRelated = false
+            showControls && isPlaying && errorText == null -> showControls = false
             else -> onExit()
         }
     }
@@ -160,7 +168,7 @@ fun BiiPodPlayerScreen(
         }
         candidateIdx = idx
         badge = chosen.badge
-        status = if (idx > 0) "Đang chuyển luồng dự phòng (${idx + 1}/${list.size})…" else "Đang đệm dữ liệu…"
+        status = if (idx > 0) "Chuyển luồng dự phòng (${idx + 1}/${list.size})…" else "Đang tải đệm…"
         errorText = null
         exo.setMediaSource(chosen.mediaSource)
         if (seekToMs > 3_000L && !isLive) {
@@ -200,7 +208,6 @@ fun BiiPodPlayerScreen(
             }
 
             override fun onPlayerError(error: PlaybackException) {
-                // Tự động chuyển sang luồng dự phòng kế tiếp (HLS / Muxed / DASH) nếu luồng hiện tại lỗi!
                 val nextIdx = candidateIdx + 1
                 if (nextIdx < candidates.size) {
                     val curPos = exo.currentPosition.coerceAtLeast(pendingResumeMs)
@@ -227,11 +234,11 @@ fun BiiPodPlayerScreen(
     // Nạp luồng video
     LaunchedEffect(video.id, retryNonce) {
         errorText = null
-        status = if (retryNonce > 0) "Đang làm mới nguồn phát…" else "Đang lấy luồng phát…"
+        status = if (retryNonce > 0) "Đang làm mới nguồn…" else "Đang lấy luồng…"
         ended = false
         countdown = 0
         showRelated = false
-        showQuickBar = false
+        showQualityRow = false
 
         val cfg = BiiPodSettings.observe(ctx).first()
         activeHeight = cfg.maxHeight
@@ -295,8 +302,7 @@ fun BiiPodPlayerScreen(
         onPick(next)
     }
 
-    // Watchdog chống treo "Đang tải đệm…": nếu kẹt buffering > 9 giây liên tục mà không tiến vị trí,
-    // tự động chuyển luồng dự phòng kế tiếp (hoặc tải mới luồng 1 lần) để TV Box không bao giờ bị treo!
+    // Watchdog chống treo "Đang tải đệm…" (9 giây)
     LaunchedEffect(isBuffering, candidateIdx, video.id, errorText) {
         if (!isBuffering || errorText != null || candidates.isEmpty()) return@LaunchedEffect
         val startPos = exo.currentPosition
@@ -313,10 +319,10 @@ fun BiiPodPlayerScreen(
         }
     }
 
-    // Tự ẩn HUD sau 3.5 giây khi đang phát
-    LaunchedEffect(showControls, isPlaying, showQuickBar, showRelated) {
-        if (showControls && isPlaying && !showQuickBar && !showRelated) {
-            delay(3500)
+    // Tự ẩn HUD sau 4.5 giây không thao tác khi đang phát (reset mỗi lần bấm nút trên remote)
+    LaunchedEffect(showControls, isPlaying, showRelated, showQualityRow, hudTick) {
+        if (showControls && isPlaying && !showRelated && !showQualityRow) {
+            delay(4500)
             showControls = false
         }
     }
@@ -329,15 +335,20 @@ fun BiiPodPlayerScreen(
         }
     }
 
-    LaunchedEffect(showQuickBar, showRelated, related.size) {
+    // Quản lý focus remote gọn gàng theo chế độ hiển thị
+    LaunchedEffect(showControls, showQualityRow, showRelated, related.size) {
         when {
-            showQuickBar -> {
-                delay(50)
-                runCatching { quickBarFocus.requestFocus() }
-            }
             showRelated && related.isNotEmpty() -> {
                 delay(60)
                 runCatching { relatedFocus.requestFocus() }
+            }
+            showControls && showQualityRow -> {
+                delay(50)
+                runCatching { qualityFocus.requestFocus() }
+            }
+            showControls -> {
+                delay(50)
+                runCatching { playBtnFocus.requestFocus() }
             }
             else -> {
                 runCatching { rootFocus.requestFocus() }
@@ -353,80 +364,114 @@ fun BiiPodPlayerScreen(
             .focusable()
             .onPreviewKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                showControls = true
+                hudTick++
 
-                // Đang đếm ngược: bấm OK chuyển ngay, bấm phím khác thì hủy đếm ngược
+                // Đang đếm ngược: OK chuyển ngay, phím khác hủy
                 if (countdown > 0) {
                     val next = related.firstOrNull()
                     countdown = 0
                     ended = false
                     if ((event.key == Key.DirectionCenter || event.key == Key.Enter) && next != null) {
                         onPick(next)
-                        return@onPreviewKeyEvent true
                     }
                     return@onPreviewKeyEvent true
                 }
 
+                // Phím Media chuyên dụng luôn hoạt động bất kể trạng thái HUD
+                when (event.key) {
+                    Key.MediaPlayPause -> {
+                        if (exo.isPlaying) exo.pause() else exo.play()
+                        showControls = true
+                        return@onPreviewKeyEvent true
+                    }
+                    Key.MediaPlay -> { exo.play(); showControls = true; return@onPreviewKeyEvent true }
+                    Key.MediaPause -> { exo.pause(); showControls = true; return@onPreviewKeyEvent true }
+                    Key.MediaFastForward -> { exo.seekForward(); seekFlash = "+10s ▶▶"; return@onPreviewKeyEvent true }
+                    Key.MediaRewind -> { exo.seekBack(); seekFlash = "◀◀ -10s"; return@onPreviewKeyEvent true }
+                    else -> {}
+                }
+
                 if (event.key == Key.Back) {
                     when {
-                        showQuickBar -> { showQuickBar = false; true }
-                        showRelated -> { showRelated = false; true }
-                        else -> { onExit(); true }
+                        showQualityRow -> showQualityRow = false
+                        showRelated -> showRelated = false
+                        showControls && isPlaying && errorText == null -> showControls = false
+                        else -> onExit()
                     }
-                } else if (showQuickBar) {
-                    // Để D-Pad di chuyển tự nhiên trong thanh thao tác nhanh; bấm Xuống thì đóng
-                    if (event.key == Key.DirectionDown) {
-                        showQuickBar = false
-                        true
-                    } else false
-                } else if (showRelated) {
-                    // Đang mở hàng Video liên quan: bấm Lên thì đóng lại về video
+                    return@onPreviewKeyEvent true
+                }
+
+                // Đang mở hàng Video liên quan
+                if (showRelated) {
                     if (event.key == Key.DirectionUp) {
                         showRelated = false
-                        true
-                    } else false
-                } else {
-                    when (event.key) {
-                        Key.DirectionUp -> {
-                            showQuickBar = true
-                            showRelated = false
-                            true
-                        }
-                        Key.DirectionDown -> {
-                            if (related.isNotEmpty()) {
-                                showRelated = true
-                                showQuickBar = false
-                            }
-                            true
-                        }
-                        Key.DirectionCenter, Key.Enter, Key.Spacebar, Key.MediaPlayPause -> {
-                            if (errorText != null) {
-                                retryNonce++
-                            } else if (exo.isPlaying) {
-                                exo.pause()
-                            } else {
-                                exo.play()
-                            }
-                            true
-                        }
-                        Key.DirectionRight, Key.MediaFastForward -> {
-                            exo.seekForward()
-                            seekFlash = "+10 giây ▶▶"
-                            true
-                        }
-                        Key.DirectionLeft, Key.MediaRewind -> {
-                            exo.seekBack()
-                            seekFlash = "◀◀ -10 giây"
-                            true
-                        }
-                        Key.MediaPlay -> { exo.play(); true }
-                        Key.MediaPause -> { exo.pause(); true }
-                        else -> false
+                        showControls = true
+                        return@onPreviewKeyEvent true
                     }
+                    return@onPreviewKeyEvent false
+                }
+
+                // Đang hiện HUD thống nhất (thanh công cụ + tiến trình)
+                if (showControls) {
+                    when (event.key) {
+                        Key.DirectionDown -> {
+                            if (showQualityRow) {
+                                showQualityRow = false
+                            } else if (related.isNotEmpty()) {
+                                showRelated = true
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                        Key.DirectionUp -> {
+                            if (showQualityRow) {
+                                showQualityRow = false
+                            } else if (isPlaying) {
+                                showControls = false
+                            }
+                            return@onPreviewKeyEvent true
+                        }
+                        else -> return@onPreviewKeyEvent false // Để D-Pad Trái/Phải/OK chọn các nút trên thanh công cụ!
+                    }
+                }
+
+                // HUD đang ẩn: thao tác nhanh kiểu YouTube TV
+                when (event.key) {
+                    Key.DirectionCenter, Key.Enter, Key.Spacebar -> {
+                        if (errorText != null) {
+                            retryNonce++
+                        } else {
+                            if (exo.isPlaying) exo.pause() else exo.play()
+                            showControls = true
+                        }
+                        true
+                    }
+                    Key.DirectionUp -> {
+                        showControls = true
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        if (related.isNotEmpty()) {
+                            showRelated = true
+                        } else {
+                            showControls = true
+                        }
+                        true
+                    }
+                    Key.DirectionRight -> {
+                        exo.seekForward()
+                        seekFlash = "+10s ▶▶"
+                        true
+                    }
+                    Key.DirectionLeft -> {
+                        exo.seekBack()
+                        seekFlash = "◀◀ -10s"
+                        true
+                    }
+                    else -> false
                 }
             }
     ) {
-        // 1. Khung hình ExoPlayer (ẩn màn đen + nền đẹp khi ở chế độ Chỉ nghe nhạc)
+        // 1. Khung hình ExoPlayer (hoặc nền Chỉ nghe nhạc)
         if (!audioOnly) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -462,162 +507,31 @@ fun BiiPodPlayerScreen(
             }
         }
 
-        // 2. Huy hiệu nguồn phát & chất lượng ở góc trên trái (safe overscan 48dp)
-        if (badge.isNotEmpty() && (showControls || showQuickBar)) {
-            Row(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(horizontal = 48.dp, vertical = 26.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = badge,
-                    color = TextMain,
-                    fontSize = 12.sp,
-                    modifier = Modifier
-                        .background(Color(0xCC13151F), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                )
-                if (speed != 1.0f) {
-                    Text(
-                        text = "${speed}x",
-                        color = Color.White,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .background(Accent, RoundedCornerShape(999.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                    )
-                }
-            }
+        // 2. Góc trên bên phải: Thông báo nhỏ gọn "Đang tải đệm…" / "+10s" — KHÔNG che giữa khung hình!
+        val cornerStatus = when {
+            seekFlash.isNotEmpty() -> seekFlash
+            (status.isNotEmpty() || isBuffering) && errorText == null && countdown == 0 ->
+                status.ifEmpty { "Đang tải đệm…" }
+            else -> ""
         }
-
-        // 3. Thanh thao tác nhanh trượt từ trên xuống (Bấm phím Lên)
-        if (showQuickBar) {
-            val heights = streamData?.availableHeights(forceH264).orEmpty().ifEmpty { listOf(360, 480, 720, 1080) }
-            Column(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .fillMaxWidth()
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0xF00D0E14), Color(0xBB0D0E14)))
-                    )
-                    .padding(horizontal = 36.dp, vertical = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    "Thao tác nhanh  ·  Bấm Xuống hoặc Back để đóng",
-                    color = TextSub,
-                    fontSize = 13.sp,
-                )
-
-                // Hàng 1: Hành động (Chỉ nghe, Xem sau, Thích, Tốc độ, Thử lại)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item {
-                        QuickPill(
-                            label = if (audioOnly) "♫ Chỉ nghe: BẬT" else "♫ Chỉ nghe nhạc",
-                            active = audioOnly,
-                            modifier = Modifier.focusRequester(quickBarFocus),
-                            onClick = {
-                                val nextAudio = !audioOnly
-                                audioOnly = nextAudio
-                                val curPos = exo.currentPosition
-                                streamData?.let { applyMediaSource(it, activeHeight, forceH264, nextAudio, curPos) }
-                            },
-                        )
-                    }
-                    item {
-                        QuickPill(
-                            label = if (inLater) "✓ Đã lưu Xem sau" else "+ Xem sau",
-                            active = inLater,
-                            onClick = { scope.launch { BiiPodRepository.toggleLater(ctx, video) } },
-                        )
-                    }
-                    item {
-                        QuickPill(
-                            label = if (isLiked) "♥ Đã thích" else "♡ Thích",
-                            active = isLiked,
-                            onClick = { scope.launch { BiiPodRepository.toggleLiked(ctx, video) } },
-                        )
-                    }
-                    item {
-                        val nextSpeed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size]
-                        QuickPill(
-                            label = "Tốc độ: ${speed}x",
-                            active = speed != 1.0f,
-                            onClick = {
-                                speed = nextSpeed
-                                exo.playbackParameters = PlaybackParameters(nextSpeed)
-                                scope.launch { BiiPodSettings.setPlaybackSpeed(ctx, nextSpeed) }
-                            },
-                        )
-                    }
-                    item {
-                        QuickPill(
-                            label = "↻ Tải lại nguồn",
-                            active = false,
-                            onClick = {
-                                showQuickBar = false
-                                retryNonce++
-                            },
-                        )
-                    }
-                }
-
-                // Hàng 2: Chọn độ phân giải trực tiếp ngay trong lúc xem
-                if (!video.isLive && streamData?.isLive != true) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        item {
-                            Text("Chất lượng:", color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(end = 6.dp))
-                        }
-                        items(heights) { h ->
-                            QuickPill(
-                                label = "${h}p",
-                                active = h == activeHeight && !audioOnly,
-                                onClick = {
-                                    activeHeight = h
-                                    audioOnly = false
-                                    val curPos = exo.currentPosition
-                                    scope.launch { BiiPodSettings.setMaxHeight(ctx, h) }
-                                    streamData?.let { applyMediaSource(it, h, forceH264, false, curPos) }
-                                    showQuickBar = false
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 4. Thông báo trạng thái tải / tua nhanh / tạm dừng giữa màn hình
-        if (seekFlash.isNotEmpty()) {
+        if (cornerStatus.isNotEmpty()) {
             Text(
-                text = seekFlash,
+                text = cornerStatus,
                 color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
                 modifier = Modifier
-                    .align(Alignment.Center)
-                    .background(Color(0xCC0D0E14), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 24.dp, vertical = 14.dp),
+                    .align(Alignment.TopEnd)
+                    .padding(top = 26.dp, end = 48.dp)
+                    .background(
+                        if (seekFlash.isNotEmpty()) Accent else Color(0xBF0D0E14),
+                        RoundedCornerShape(999.dp),
+                    )
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
             )
-        } else if ((status.isNotEmpty() || isBuffering) && errorText == null && countdown == 0) {
-            Column(
-                Modifier
-                    .align(Alignment.Center)
-                    .background(Color(0xBB0D0E14), RoundedCornerShape(12.dp))
-                    .padding(horizontal = 26.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(status.ifEmpty { "Đang tải đệm…" }, color = TextMain, fontSize = 16.sp)
-            }
         }
 
-        // 5. Hiển thị lỗi + Thử lại 1 bấm OK
+        // 3. Hiển thị lỗi + Thử lại 1 bấm OK
         errorText?.let { msg ->
             Column(
                 Modifier
@@ -635,7 +549,7 @@ fun BiiPodPlayerScreen(
             }
         }
 
-        // 6. Hộp đếm ngược chuyển video kế tiếp
+        // 4. Hộp đếm ngược chuyển video kế tiếp
         if (countdown > 0) {
             Column(
                 Modifier
@@ -658,7 +572,7 @@ fun BiiPodPlayerScreen(
             }
         }
 
-        // 7. Hàng Video liên quan trượt từ đáy (Bấm phím Xuống) — tự focus thẻ đầu + chừa lề overscan 48dp
+        // 5. Hàng Video liên quan trượt từ đáy (Bấm phím Xuống)
         if (showRelated) {
             Column(
                 Modifier
@@ -668,9 +582,9 @@ fun BiiPodPlayerScreen(
                     .padding(top = 18.dp, bottom = 24.dp),
             ) {
                 Text(
-                    "Video liên quan  ·  Bấm Trái/Phải chọn, OK để xem, Lên/Back để ẩn",
+                    "Video liên quan  ·  Trái/Phải chọn · OK xem · Lên về thanh điều khiển",
                     color = TextMain,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 48.dp, end = 48.dp, bottom = 10.dp),
                 )
@@ -693,37 +607,57 @@ fun BiiPodPlayerScreen(
             }
         }
 
-        // 8. Thanh điều khiển & thanh tiến trình đáy màn hình
-        if (showControls && !showRelated && !showQuickBar) {
+        // 6. KHỐI ĐIỀU KHIỂN THỐNG NHẤT KIỂU YOUTUBE TV (Tiêu đề + Thanh tiến trình + Thanh công cụ gọn chung 1 khung đáy)
+        if (showControls && !showRelated) {
             val isLive = video.isLive || streamData?.isLive == true
             val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
             val bufProgress = if (durationMs > 0L) (bufferedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+            val heights = streamData?.availableHeights(forceH264).orEmpty().ifEmpty { listOf(360, 480, 720, 1080) }
 
             Column(
                 Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .background(
-                        Brush.verticalGradient(listOf(Color.Transparent, Color(0xE60D0E14)))
+                        Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC0D0E14), Color(0xF20D0E14)))
                     )
-                    .padding(horizontal = 48.dp, vertical = 24.dp),
+                    .padding(start = 48.dp, end = 48.dp, top = 36.dp, bottom = 24.dp),
             ) {
-                Text(
-                    text = video.title.ifBlank { streamData?.title.orEmpty() },
-                    color = TextMain,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                val channel = video.author.name.ifBlank { streamData?.uploader.orEmpty() }
-                if (channel.isNotBlank()) {
-                    Text(channel, color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                // Dòng tiêu đề + kênh + huy hiệu nguồn phát
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                        Text(
+                            text = video.title.ifBlank { streamData?.title.orEmpty() },
+                            color = TextMain,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        val channel = video.author.name.ifBlank { streamData?.uploader.orEmpty() }
+                        if (channel.isNotBlank()) {
+                            Text(channel, color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                    }
+                    if (badge.isNotEmpty()) {
+                        Text(
+                            text = badge,
+                            color = TextSub,
+                            fontSize = 12.sp,
+                            modifier = Modifier
+                                .background(Color(0x991A1D29), RoundedCornerShape(999.dp))
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(12.dp))
 
-                // Thanh tiến trình + vùng buffer
+                // Thanh tiến trình + thời gian
                 Box(
                     Modifier
                         .fillMaxWidth()
@@ -732,48 +666,146 @@ fun BiiPodPlayerScreen(
                         .background(Color(0x44FFFFFF))
                 ) {
                     if (!isLive) {
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(bufProgress)
-                                .background(Color(0x66FFFFFF))
-                        )
-                        Box(
-                            Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(progress)
-                                .background(Accent)
-                        )
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(bufProgress).background(Color(0x66FFFFFF)))
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Accent))
                     } else {
                         Box(Modifier.fillMaxSize().background(LiveRed))
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
 
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text(
-                            if (isPlaying) "▶ Đang phát" else "❚❚ Tạm dừng",
-                            color = if (isPlaying) OkGreen else Accent,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        Text(
-                            if (isLive) "● TRỰC TIẾP" else "${formatMs(positionMs)} / ${formatMs(durationMs)}",
-                            color = TextMain,
-                            fontSize = 13.sp,
-                        )
-                    }
                     Text(
-                        "OK phát/dừng · ◀ ▶ tua 10s · ▲ tùy chỉnh · ▼ video liên quan",
+                        if (isLive) "● TRỰC TIẾP" else "${formatMs(positionMs)} / ${formatMs(durationMs)}",
+                        color = TextMain,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        if (related.isNotEmpty()) "▼ Video liên quan · ▲ Ẩn thanh điều khiển" else "▲ Ẩn thanh điều khiển · Back thoát",
                         color = TextSub,
                         fontSize = 12.sp,
                     )
+                }
+
+                // Dãy chọn chất lượng mở ngay tại chỗ khi bấm nút Chất lượng
+                if (showQualityRow && !isLive) {
+                    Spacer(Modifier.height(10.dp))
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        item {
+                            Text("Chất lượng:", color = TextSub, fontSize = 13.sp, modifier = Modifier.padding(end = 4.dp))
+                        }
+                        itemsIndexed(heights) { idx, h ->
+                            HudPill(
+                                label = if (h == 2160) "4K" else "${h}p",
+                                active = h == activeHeight && !audioOnly,
+                                modifier = if (idx == 0) Modifier.focusRequester(qualityFocus) else Modifier,
+                                onClick = {
+                                    activeHeight = h
+                                    audioOnly = false
+                                    showQualityRow = false
+                                    val curPos = exo.currentPosition
+                                    scope.launch { BiiPodSettings.setMaxHeight(ctx, h) }
+                                    streamData?.let { applyMediaSource(it, h, forceH264, false, curPos) }
+                                },
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // Hàng công cụ gọn ngay dưới thanh tiến trình (giống YouTube TV)
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item {
+                        HudPill(
+                            label = if (isPlaying) "❚❚ Tạm dừng" else "▶ Phát",
+                            active = !isPlaying,
+                            modifier = Modifier.focusRequester(playBtnFocus),
+                            onClick = {
+                                if (exo.isPlaying) exo.pause() else exo.play()
+                            },
+                        )
+                    }
+                    if (!isLive) {
+                        item {
+                            HudPill(
+                                label = "◀ -10s",
+                                active = false,
+                                onClick = { exo.seekBack(); seekFlash = "◀◀ -10s" },
+                            )
+                        }
+                        item {
+                            HudPill(
+                                label = "+10s ▶",
+                                active = false,
+                                onClick = { exo.seekForward(); seekFlash = "+10s ▶▶" },
+                            )
+                        }
+                        item {
+                            HudPill(
+                                label = "⚙ ${if (activeHeight == 2160) "4K" else "${activeHeight}p"}",
+                                active = showQualityRow,
+                                onClick = { showQualityRow = !showQualityRow },
+                            )
+                        }
+                        item {
+                            val nextSpeed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size]
+                            HudPill(
+                                label = "${speed}x",
+                                active = speed != 1.0f,
+                                onClick = {
+                                    speed = nextSpeed
+                                    exo.playbackParameters = PlaybackParameters(nextSpeed)
+                                    scope.launch { BiiPodSettings.setPlaybackSpeed(ctx, nextSpeed) }
+                                },
+                            )
+                        }
+                        item {
+                            HudPill(
+                                label = if (audioOnly) "♫ Chỉ nghe: BẬT" else "♫ Chỉ nghe",
+                                active = audioOnly,
+                                onClick = {
+                                    val nextAudio = !audioOnly
+                                    audioOnly = nextAudio
+                                    val curPos = exo.currentPosition
+                                    streamData?.let { applyMediaSource(it, activeHeight, forceH264, nextAudio, curPos) }
+                                },
+                            )
+                        }
+                    }
+                    item {
+                        HudPill(
+                            label = if (inLater) "✓ Xem sau" else "+ Xem sau",
+                            active = inLater,
+                            onClick = { scope.launch { BiiPodRepository.toggleLater(ctx, video) } },
+                        )
+                    }
+                    item {
+                        HudPill(
+                            label = if (isLiked) "♥ Đã thích" else "♡ Thích",
+                            active = isLiked,
+                            onClick = { scope.launch { BiiPodRepository.toggleLiked(ctx, video) } },
+                        )
+                    }
+                    item {
+                        HudPill(
+                            label = "↻ Tải lại",
+                            active = false,
+                            onClick = { retryNonce++ },
+                        )
+                    }
                 }
             }
         }
@@ -781,7 +813,7 @@ fun BiiPodPlayerScreen(
 }
 
 @Composable
-private fun QuickPill(
+private fun HudPill(
     label: String,
     active: Boolean,
     onClick: () -> Unit,

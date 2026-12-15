@@ -14,8 +14,8 @@ android {
         // minSdk 21 hỗ trợ từ Android 5.0+ cho TV Box đời cũ (Amlogic/Allwinner/Rockchip)
         minSdk = 21
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.0.4"
+        versionCode = 6
+        versionName = "1.0.5"
         multiDexEnabled = true
     }
 
