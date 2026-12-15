@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.0",
-    "versionCode":  7,
+    "version":  "1.1.1",
+    "versionCode":  8,
     "apkUrl":  "https://biipod.pages.dev/BiiPod-TV-latest.apk",
-    "notes":  "BiiPod TV v1.1.0: Them tao \u0026 phat Danh sach phat (Playlist), tich hop nguon video Bilibili.tv, dang nhap bang QR / Google / SDT, va lam gon thanh loc Home + nut dieu khien Player."
+    "notes":  "BiiPod TV v1.1.1: Tua nhanh/lui hien thanh tien trinh + cham vi tri + moc thoi gian \u0026 tong giay tua ngay ca khi an thanh cong cu; them logo avatar tai khoan co dinh goc tren ben phai de biet ngay trang thai dang nhap."
 }

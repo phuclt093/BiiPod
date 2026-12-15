@@ -22,6 +22,7 @@ import com.biipod.tv.data.AppSettingsSnapshot
 import com.biipod.tv.data.BiiPodRepository
 import com.biipod.tv.data.BiiPodSettings
 import com.biipod.tv.data.SourceMode
+import com.biipod.tv.ui.components.AccountBadge
 import com.biipod.tv.ui.theme.Accent
 import com.biipod.tv.ui.theme.Bg
 import com.biipod.tv.ui.theme.OkGreen
@@ -38,6 +39,7 @@ fun SettingsScreen(
     settings: AppSettingsSnapshot,
     onCheckUpdate: () -> Unit,
     onOpenServerSetup: () -> Unit,
+    onOpenAccount: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -51,13 +53,22 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {
         item {
-            Text("Cài đặt BiiPod TV", color = TextMain, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-            Text(
-                "Phiên bản v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) · Tối ưu riêng cho Android TV Box",
-                color = TextSub,
-                fontSize = 13.sp,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                    Text("Cài đặt BiiPod TV", color = TextMain, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Phiên bản v${BuildConfig.VERSION_NAME} (build ${BuildConfig.VERSION_CODE}) · Tối ưu riêng cho Android TV Box",
+                        color = TextSub,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+                AccountBadge(onClick = onOpenAccount)
+            }
             if (notice.isNotEmpty()) {
                 Text(notice, color = OkGreen, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
             }

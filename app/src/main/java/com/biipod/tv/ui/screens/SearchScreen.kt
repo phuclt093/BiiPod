@@ -33,6 +33,7 @@ import com.biipod.tv.data.BiiPodRepository
 import com.biipod.tv.data.QUICK_SEARCH_CHIPS
 import com.biipod.tv.data.SearchProvider
 import com.biipod.tv.data.VideoItem
+import com.biipod.tv.ui.components.AccountBadge
 import com.biipod.tv.ui.components.VideoCard
 import com.biipod.tv.ui.theme.Accent
 import com.biipod.tv.ui.theme.Bg
@@ -47,7 +48,10 @@ import kotlinx.coroutines.launch
  * Tìm kiếm đa nguồn (YouTube & Bilibili) kèm gợi ý tiếng Việt UTF-8 tức thì.
  */
 @Composable
-fun SearchScreen(onPick: (VideoItem) -> Unit) {
+fun SearchScreen(
+    onPick: (VideoItem) -> Unit,
+    onOpenAccount: () -> Unit,
+) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val libState by BiiPodRepository.library(ctx).state.collectAsState()
@@ -120,6 +124,8 @@ fun SearchScreen(onPick: (VideoItem) -> Unit) {
                     ),
                 ) { Text(p.label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
             }
+            Spacer(Modifier.weight(1f))
+            AccountBadge(onClick = onOpenAccount)
         }
 
         Spacer(Modifier.height(14.dp))

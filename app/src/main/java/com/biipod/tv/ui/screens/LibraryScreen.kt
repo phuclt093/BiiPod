@@ -32,6 +32,7 @@ import com.biipod.tv.data.Playlist
 import com.biipod.tv.data.QUICK_PLAYLIST_NAMES
 import com.biipod.tv.data.SourceMode
 import com.biipod.tv.data.VideoItem
+import com.biipod.tv.ui.components.AccountBadge
 import com.biipod.tv.ui.components.VideoCard
 import com.biipod.tv.ui.theme.Accent
 import com.biipod.tv.ui.theme.Bg
@@ -102,7 +103,10 @@ fun LibraryScreen(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (activeTab == "playlists") {
                     Button(
                         onClick = { showCreateBox = !showCreateBox },
@@ -121,12 +125,7 @@ fun LibraryScreen(
                         ) { Text("Xóa mục này", fontSize = 13.sp) }
                     }
                 }
-                if (localState.activeAccount.provider == "guest" && serverUser == null) {
-                    Button(
-                        onClick = onOpenAccount,
-                        colors = ButtonDefaults.colors(containerColor = Surface, contentColor = TextMain, focusedContainerColor = Accent, focusedContentColor = Color.White),
-                    ) { Text("Đăng nhập", fontSize = 13.sp) }
-                }
+                AccountBadge(onClick = onOpenAccount)
             }
         }
 

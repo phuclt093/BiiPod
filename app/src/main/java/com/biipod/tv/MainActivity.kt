@@ -127,10 +127,12 @@ class MainActivity : ComponentActivity() {
                                     settings = settings,
                                     onPick = { openVideo(it) },
                                     onSettings = { screen = Screen.Settings },
+                                    onOpenAccount = { screen = Screen.Account },
                                 )
 
                                 Screen.Search -> SearchScreen(
                                     onPick = { openVideo(it) },
+                                    onOpenAccount = { screen = Screen.Account },
                                 )
 
                                 Screen.Library -> LibraryScreen(
@@ -147,6 +149,7 @@ class MainActivity : ComponentActivity() {
                                     settings = settings,
                                     onCheckUpdate = ::openUpdate,
                                     onOpenServerSetup = { screen = Screen.ServerSetup },
+                                    onOpenAccount = { screen = Screen.Account },
                                 )
 
                                 else -> Unit

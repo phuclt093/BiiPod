@@ -25,6 +25,7 @@ import com.biipod.tv.data.BiiPodRepository
 import com.biipod.tv.data.HOME_FILTER_TOPICS
 import com.biipod.tv.data.SourceMode
 import com.biipod.tv.data.VideoItem
+import com.biipod.tv.ui.components.AccountBadge
 import com.biipod.tv.ui.components.VideoCard
 import com.biipod.tv.ui.theme.Accent
 import com.biipod.tv.ui.theme.Bg
@@ -47,6 +48,7 @@ fun HomeScreen(
     settings: AppSettingsSnapshot,
     onPick: (VideoItem) -> Unit,
     onSettings: () -> Unit,
+    onOpenAccount: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val libState by BiiPodRepository.library(ctx).state.collectAsState()
@@ -170,6 +172,8 @@ fun HomeScreen(
                     focusedContentColor = Color.White,
                 ),
             ) { Text("↻", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+
+            AccountBadge(onClick = onOpenAccount)
         }
 
         when {

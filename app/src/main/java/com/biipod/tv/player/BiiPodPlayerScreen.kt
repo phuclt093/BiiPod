@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -95,6 +96,11 @@ fun BiiPodPlayerScreen(
     var hudTick by remember { mutableIntStateOf(0) }
     var cornerNotice by remember { mutableStateOf("") }
 
+    // Thanh tiến trình khi tua nhanh/lùi lúc ẩn HUD để người xem thấy rõ đang tua tới mốc nào
+    var showSeekBar by remember { mutableStateOf(false) }
+    var seekDeltaSec by remember { mutableIntStateOf(0) }
+    var seekTick by remember { mutableIntStateOf(0) }
+
     var isPlaying by remember { mutableStateOf(false) }
     var isBuffering by remember { mutableStateOf(true) }
     var ended by remember(video.id) { mutableStateOf(false) }
@@ -151,6 +157,22 @@ fun BiiPodPlayerScreen(
             .setSeekBackIncrementMs(10_000)
             .setSeekForwardIncrementMs(10_000)
             .build()
+    }
+
+    fun performSeek(deltaMs: Long) {
+        if (video.isLive || streamData?.isLive == true) return
+        val maxPos = if (durationMs > 0L) durationMs else Long.MAX_VALUE
+        val target = (exo.currentPosition + deltaMs).coerceIn(0L, maxPos)
+        exo.seekTo(target)
+        positionMs = target
+        val stepSec = (deltaMs / 1000L).toInt()
+        seekDeltaSec = if (seekDeltaSec == 0 || (seekDeltaSec > 0) == (stepSec > 0)) {
+            seekDeltaSec + stepSec
+        } else {
+            stepSec
+        }
+        showSeekBar = true
+        seekTick++
     }
 
     fun playCandidateAt(list: List<StreamSourceBuilder.BuiltSource>, idx: Int, seekToMs: Long, isLive: Boolean) {
@@ -317,6 +339,14 @@ fun BiiPodPlayerScreen(
         }
     }
 
+    LaunchedEffect(seekTick) {
+        if (seekTick > 0) {
+            delay(2600)
+            showSeekBar = false
+            seekDeltaSec = 0
+        }
+    }
+
     LaunchedEffect(showControls, subPanel, showRelated, upNextList.size) {
         when {
             showRelated && upNextList.isNotEmpty() -> {
@@ -363,8 +393,8 @@ fun BiiPodPlayerScreen(
                     }
                     Key.MediaPlay -> { exo.play(); showControls = true; return@onPreviewKeyEvent true }
                     Key.MediaPause -> { exo.pause(); showControls = true; return@onPreviewKeyEvent true }
-                    Key.MediaFastForward -> { exo.seekForward(); cornerNotice = "+10s ▶▶"; return@onPreviewKeyEvent true }
-                    Key.MediaRewind -> { exo.seekBack(); cornerNotice = "◀◀ -10s"; return@onPreviewKeyEvent true }
+                    Key.MediaFastForward -> { performSeek(10_000L); return@onPreviewKeyEvent true }
+                    Key.MediaRewind -> { performSeek(-10_000L); return@onPreviewKeyEvent true }
                     else -> {}
                 }
 
@@ -418,8 +448,8 @@ fun BiiPodPlayerScreen(
                         if (upNextList.isNotEmpty()) showRelated = true else showControls = true
                         true
                     }
-                    Key.DirectionRight -> { exo.seekForward(); cornerNotice = "+10s ▶▶"; true }
-                    Key.DirectionLeft -> { exo.seekBack(); cornerNotice = "◀◀ -10s"; true }
+                    Key.DirectionRight -> { performSeek(10_000L); true }
+                    Key.DirectionLeft -> { performSeek(-10_000L); true }
                     else -> false
                 }
             }
@@ -551,6 +581,73 @@ fun BiiPodPlayerScreen(
             }
         }
 
+        // THANH TUA NHANH KHI ẨN HUD: Hiện thanh vị trí + chấm tròn + mốc thời gian để biết chính xác tới đâu mà dừng
+        if (showSeekBar && !showControls && !showRelated) {
+            val isLive = video.isLive || streamData?.isLive == true
+            val progress = if (durationMs > 0L) (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+            val bufProgress = if (durationMs > 0L) (bufferedMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f) else 0f
+            val deltaLabel = when {
+                seekDeltaSec > 0 -> "⏩ +${seekDeltaSec}s"
+                seekDeltaSec < 0 -> "⏪ ${seekDeltaSec}s"
+                else -> "Đang tua"
+            }
+
+            Column(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(listOf(Color.Transparent, Color(0xBB0D0E14), Color(0xEC0D0E14)))
+                    )
+                    .padding(start = 48.dp, end = 48.dp, top = 28.dp, bottom = 26.dp),
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            text = deltaLabel,
+                            color = Color.White,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .background(Accent, RoundedCornerShape(999.dp))
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                        )
+                        Text(
+                            text = video.title.ifBlank { streamData?.title.orEmpty() },
+                            color = TextSub,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.widthIn(max = 520.dp),
+                        )
+                    }
+
+                    Text(
+                        text = if (isLive) "● TRỰC TIẾP" else "${formatMs(positionMs)} / ${formatMs(durationMs)}",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                SeekProgressBar(
+                    progress = progress,
+                    bufProgress = bufProgress,
+                    isLive = isLive,
+                    barHeightDp = 7,
+                    thumbSizeDp = 16,
+                )
+            }
+        }
+
         // HUD ĐÁY SIÊU GỌN KIỂU YOUTUBE TV (Chỉ 5 nút gọn + bảng phụ mở tại chỗ)
         if (showControls && !showRelated) {
             val isLive = video.isLive || streamData?.isLive == true
@@ -587,31 +684,40 @@ fun BiiPodPlayerScreen(
                             Text(metaLine, color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                         }
                     }
-                    Text(
-                        if (isLive) "● TRỰC TIẾP" else "${formatMs(positionMs)} / ${formatMs(durationMs)}",
-                        color = if (isLive) LiveRed else TextMain,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (seekDeltaSec != 0 && !isLive) {
+                            Text(
+                                text = if (seekDeltaSec > 0) "⏩ +${seekDeltaSec}s" else "⏪ ${seekDeltaSec}s",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .background(Accent, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                            )
+                        }
+                        Text(
+                            if (isLive) "● TRỰC TIẾP" else "${formatMs(positionMs)} / ${formatMs(durationMs)}",
+                            color = if (isLive) LiveRed else TextMain,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(10.dp))
 
-                // Thanh tiến trình mảnh gọn
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(5.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(Color(0x44FFFFFF))
-                ) {
-                    if (!isLive) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(bufProgress).background(Color(0x66FFFFFF)))
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Accent))
-                    } else {
-                        Box(Modifier.fillMaxSize().background(LiveRed))
-                    }
-                }
+                // Thanh tiến trình mảnh gọn kèm chấm vị trí rõ ràng
+                SeekProgressBar(
+                    progress = progress,
+                    bufProgress = bufProgress,
+                    isLive = isLive,
+                    barHeightDp = 5,
+                    thumbSizeDp = 13,
+                )
 
                 // Bảng phụ Tùy chỉnh (Chất lượng / Tốc độ / Chỉ nghe / Tải lại) mở gọn tại chỗ
                 if (subPanel == HudSubPanel.SETTINGS) {
@@ -772,7 +878,7 @@ fun BiiPodPlayerScreen(
                     }
 
                     Text(
-                        "◀ ▶ tua 10s (khi ẩn thanh) · ▲ ẩn",
+                        "◀ ▶ tua nhanh hiện thanh vị trí · ▲ ẩn",
                         color = TextSub,
                         fontSize = 11.sp,
                     )
@@ -800,5 +906,48 @@ private fun CompactPill(
         ),
     ) {
         Text(label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+@Composable
+private fun SeekProgressBar(
+    progress: Float,
+    bufProgress: Float,
+    isLive: Boolean,
+    barHeightDp: Int,
+    thumbSizeDp: Int,
+) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(thumbSizeDp.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        val trackWidth = maxWidth
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(barHeightDp.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(Color(0x44FFFFFF))
+        ) {
+            if (!isLive) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(bufProgress).background(Color(0x66FFFFFF)))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(progress).background(Accent))
+            } else {
+                Box(Modifier.fillMaxSize().background(LiveRed))
+            }
+        }
+
+        if (!isLive) {
+            val thumbOffset = ((trackWidth - thumbSizeDp.dp) * progress).coerceAtLeast(0.dp)
+            Box(
+                Modifier
+                    .offset(x = thumbOffset)
+                    .size(thumbSizeDp.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+        }
     }
 }
