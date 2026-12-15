@@ -11,18 +11,24 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.UUID
 
 @Serializable
 data class LocalLibraryState(
     val history: List<VideoItem> = emptyList(),
     val later: List<VideoItem> = emptyList(),
     val liked: List<VideoItem> = emptyList(),
+    val playlists: List<Playlist> = emptyList(),
     val recentSearches: List<String> = emptyList(),
+    val activeAccount: AccountProfile = AccountProfile(),
+    val savedAccounts: List<AccountProfile> = emptyList(),
 )
 
 /**
- * Thư viện cục bộ ngay trên Android TV Box (Đã xem + vị trí tua tiếp, Xem sau, Đã thích, Lịch sử tìm kiếm).
- * Hoạt động tức thì không cần đăng nhập hay server ngoài.
+ * Thư viện cục bộ trên Android TV Box:
+ * - Đã xem (kèm vị trí tua tiếp), Xem sau, Đã thích
+ * - Danh sách phát (Playlist): tạo mới, thêm/xóa video, phát cả danh sách
+ * - Hồ sơ tài khoản (Số điện thoại / Google Email / Quét QR)
  */
 class LocalLibrary(context: Context) {
     private val file = File(context.applicationContext.filesDir, "biipod_library.json")
@@ -59,7 +65,6 @@ class LocalLibrary(context: Context) {
     fun getSavedPositionMs(videoId: String): Long {
         val hit = _state.value.history.firstOrNull { it.id == videoId } ?: return 0L
         if (hit.isLive || hit.totalMs <= 20_000L) return 0L
-        // Nếu đã xem gần hết (>92%) thì phát lại từ đầu
         if (hit.watchedMs >= (hit.totalMs * 0.92).toLong()) return 0L
         return hit.watchedMs.coerceAtLeast(0L)
     }
@@ -108,15 +113,85 @@ class LocalLibrary(context: Context) {
         return added
     }
 
-    suspend fun removeFromList(listKey: String, videoId: String) {
+    // ---- Quản lý Danh sách phát (Playlist) ----
+
+    suspend fun createPlaylist(name: String, initialVideo: VideoItem? = null): Playlist {
+        val clean = name.trim().ifBlank { "Danh sách mới" }
+        val pl = Playlist(
+            id = "pl_" + UUID.randomUUID().toString().take(8),
+            name = clean,
+            items = if (initialVideo != null) listOf(initialVideo) else emptyList(),
+            createdAt = System.currentTimeMillis(),
+        )
         update { cur ->
-            when (listKey) {
-                "history" -> cur.copy(history = cur.history.filterNot { it.id == videoId })
-                "later" -> cur.copy(later = cur.later.filterNot { it.id == videoId })
-                "liked" -> cur.copy(liked = cur.liked.filterNot { it.id == videoId })
-                else -> cur
-            }
+            cur.copy(playlists = listOf(pl) + cur.playlists)
         }
+        return pl
+    }
+
+    suspend fun deletePlaylist(playlistId: String) {
+        update { cur ->
+            cur.copy(playlists = cur.playlists.filterNot { it.id == playlistId })
+        }
+    }
+
+    suspend fun toggleVideoInPlaylist(playlistId: String, video: VideoItem): Boolean {
+        var added = false
+        update { cur ->
+            val next = cur.playlists.map { pl ->
+                if (pl.id != playlistId) pl
+                else if (pl.items.any { it.id == video.id }) {
+                    added = false
+                    pl.copy(items = pl.items.filterNot { it.id == video.id })
+                } else {
+                    added = true
+                    pl.copy(items = pl.items + video)
+                }
+            }
+            cur.copy(playlists = next)
+        }
+        return added
+    }
+
+    suspend fun removeVideoFromPlaylist(playlistId: String, videoId: String) {
+        update { cur ->
+            cur.copy(
+                playlists = cur.playlists.map { pl ->
+                    if (pl.id != playlistId) pl
+                    else pl.copy(items = pl.items.filterNot { it.id == videoId })
+                }
+            )
+        }
+    }
+
+    // ---- Tài khoản / Hồ sơ (Số điện thoại, Email Google, Quét QR) ----
+
+    suspend fun signInProfile(name: String, identifier: String, provider: String): AccountProfile {
+        val cleanId = identifier.trim()
+        val cleanName = name.trim().ifBlank { cleanId.substringBefore('@').ifBlank { "Thành viên BiiPod" } }
+        val key = "${provider}_${cleanId.lowercase()}"
+        val profile = AccountProfile(
+            id = key,
+            name = cleanName,
+            identifier = cleanId,
+            provider = provider,
+        )
+        update { cur ->
+            val others = cur.savedAccounts.filterNot { it.id == profile.id }
+            cur.copy(
+                activeAccount = profile,
+                savedAccounts = (listOf(profile) + others).take(6),
+            )
+        }
+        return profile
+    }
+
+    suspend fun switchAccount(profile: AccountProfile) {
+        update { cur -> cur.copy(activeAccount = profile) }
+    }
+
+    suspend fun signOutToGuest() {
+        update { cur -> cur.copy(activeAccount = AccountProfile()) }
     }
 
     suspend fun clearList(listKey: String) {

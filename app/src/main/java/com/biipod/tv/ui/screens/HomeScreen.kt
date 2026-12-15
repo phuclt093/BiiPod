@@ -22,6 +22,7 @@ import androidx.tv.material3.Text
 import com.biipod.tv.data.AppSettingsSnapshot
 import com.biipod.tv.data.BIIPOD_TOPICS
 import com.biipod.tv.data.BiiPodRepository
+import com.biipod.tv.data.HOME_FILTER_TOPICS
 import com.biipod.tv.data.SourceMode
 import com.biipod.tv.data.VideoItem
 import com.biipod.tv.ui.components.VideoCard
@@ -34,25 +35,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Trang chủ Android TV Box:
- * - Nạp theo đợt 3 hàng (giữ RAM thấp ổn định trên TV Box 1–2GB)
- * - Có hàng "Tiếp tục xem" lấy từ lịch sử cục bộ ngay trên cùng
- * - Thanh lọc chủ đề nhanh + nút Làm mới & Tìm kiếm
+ * Trang chủ Android TV tối giản, gọn mắt:
+ * - Chỉ 6 tab lọc rõ ràng (Tất cả · Thịnh hành · Âm nhạc · Phim · Bilibili · Trực tiếp)
+ * - Nút Tìm kiếm / Cập nhật / Tài khoản nằm gọn trong menu trái (không lặp lại gây rối)
  */
 @Composable
 fun HomeScreen(
     settings: AppSettingsSnapshot,
     onPick: (VideoItem) -> Unit,
-    onSearch: () -> Unit,
-    onUpdate: () -> Unit,
     onSettings: () -> Unit,
 ) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
     val libState by BiiPodRepository.library(ctx).state.collectAsState()
 
     var selectedTopicKey by remember { mutableStateOf("all") }
@@ -90,9 +86,9 @@ fun HomeScreen(
 
         if (rows.isEmpty() && loadedCount >= BIIPOD_TOPICS.size) {
             error = if (settings.mode == SourceMode.SERVER) {
-                "Không lấy được video từ server ${settings.serverUrl}. Kiểm tra lại kết nối hoặc chuyển sang chế độ Trực tiếp."
+                "Không lấy được video từ server ${settings.serverUrl}."
             } else {
-                "Không tải được dữ liệu YouTube. Kiểm tra kết nối Wi-Fi / mạng LAN của TV Box rồi bấm Thử lại."
+                "Không tải được video. Kiểm tra kết nối mạng rồi bấm Làm mới."
             }
         }
     }
@@ -107,7 +103,7 @@ fun HomeScreen(
         if (selectedTopicKey == "all") {
             loadNextBatch(forceRefresh = refreshNonce > 0)
         } else {
-            val topic = BIIPOD_TOPICS.firstOrNull { it.key == selectedTopicKey } ?: BIIPOD_TOPICS.first()
+            val topic = HOME_FILTER_TOPICS.firstOrNull { it.key == selectedTopicKey } ?: HOME_FILTER_TOPICS.first()
             val resp = BiiPodRepository.feed(ctx, topic, forceRefresh = refreshNonce > 0)
             rows = if (resp.videos.isNotEmpty()) listOf(topic.label to resp.videos) else emptyList()
             error = if (resp.videos.isEmpty()) (resp.error ?: "Chưa có video cho mục ${topic.label}") else null
@@ -115,7 +111,6 @@ fun HomeScreen(
         }
     }
 
-    // Tự nạp thêm đợt kế tiếp khi cuộn gần cuối danh sách
     LaunchedEffect(listState, rows.size, selectedTopicKey) {
         if (selectedTopicKey != "all") return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
@@ -134,107 +129,76 @@ fun HomeScreen(
             .fillMaxSize()
             .background(Bg)
     ) {
-        // Thanh tiêu đề + nút nhanh (chừa safe margin overscan cho TV cũ)
+        // 1 hàng duy nhất ở trên: Logo + 6 bộ lọc tinh gọn + nút ↻ nhỏ gọn
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 40.dp, end = 48.dp, top = 24.dp, bottom = 10.dp),
+                .padding(start = 40.dp, end = 48.dp, top = 22.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("BiiPod", color = Accent, fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (settings.mode == SourceMode.DIRECT) "Trực tiếp · Không quảng cáo" else "Server · ${settings.serverUrl}",
-                    color = TextSub,
-                    fontSize = 13.sp,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onSearch,
-                    modifier = Modifier.focusRequester(firstFocus),
-                    colors = ButtonDefaults.colors(
-                        containerColor = Surface,
-                        contentColor = TextMain,
-                        focusedContainerColor = Accent,
-                        focusedContentColor = Color.White,
-                    ),
-                ) { Text("⌕ Tìm kiếm", fontSize = 14.sp) }
+            Text("BiiPod", color = Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
 
-                Button(
-                    onClick = { refreshNonce++ },
-                    colors = ButtonDefaults.colors(
-                        containerColor = Surface,
-                        contentColor = TextMain,
-                        focusedContainerColor = Accent,
-                        focusedContentColor = Color.White,
-                    ),
-                ) { Text("↻ Làm mới", fontSize = 14.sp) }
-
-                Button(
-                    onClick = onUpdate,
-                    colors = ButtonDefaults.colors(
-                        containerColor = Surface,
-                        contentColor = TextMain,
-                        focusedContainerColor = Accent,
-                        focusedContentColor = Color.White,
-                    ),
-                ) { Text("🔄 Cập nhật", fontSize = 14.sp) }
+            LazyRow(
+                Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                item {
+                    FilterTab(
+                        label = "Tất cả",
+                        selected = selectedTopicKey == "all",
+                        modifier = Modifier.focusRequester(firstFocus),
+                        onClick = { selectedTopicKey = "all" },
+                    )
+                }
+                items(HOME_FILTER_TOPICS, key = { it.key }) { t ->
+                    FilterTab(
+                        label = t.label,
+                        selected = selectedTopicKey == t.key,
+                        onClick = { selectedTopicKey = t.key },
+                    )
+                }
             }
+
+            Button(
+                onClick = { refreshNonce++ },
+                colors = ButtonDefaults.colors(
+                    containerColor = Surface,
+                    contentColor = TextSub,
+                    focusedContainerColor = Accent,
+                    focusedContentColor = Color.White,
+                ),
+            ) { Text("↻", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
         }
-
-        // Thanh chip chủ đề ngang
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            item {
-                TopicChip(
-                    label = "Tất cả",
-                    selected = selectedTopicKey == "all",
-                    onClick = { selectedTopicKey = "all" },
-                )
-            }
-            items(BIIPOD_TOPICS, key = { it.key }) { t ->
-                TopicChip(
-                    label = t.label,
-                    selected = selectedTopicKey == t.key,
-                    onClick = { selectedTopicKey = t.key },
-                )
-            }
-        }
-
-        Spacer(Modifier.height(6.dp))
 
         when {
             loading -> Box(Modifier.fillMaxSize(), Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("Đang tải video cho bạn…", color = TextMain, fontSize = 18.sp)
+                    Text("Đang tải video…", color = TextMain, fontSize = 18.sp)
                     Spacer(Modifier.height(6.dp))
-                    Text("BiiPod tối ưu sẵn H.264 / ${settings.maxHeight}p cho TV Box", color = TextSub, fontSize = 13.sp)
+                    Text("YouTube & Bilibili · H.264 ${settings.maxHeight}p", color = TextSub, fontSize = 13.sp)
                 }
             }
 
             error != null -> Column(
-                Modifier.fillMaxSize().padding(40.dp),
+                Modifier.fillMaxSize().padding(48.dp),
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Text(error!!, color = TextMain, fontSize = 16.sp)
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(16.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(onClick = { refreshNonce++ }) { Text("Thử lại") }
-                    Button(onClick = onSettings) { Text("Mở Cài đặt") }
+                    Button(onClick = onSettings) { Text("Cài đặt") }
                 }
             }
 
             else -> LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(top = 8.dp, bottom = 44.dp),
-                verticalArrangement = Arrangement.spacedBy(26.dp),
+                verticalArrangement = Arrangement.spacedBy(24.dp),
             ) {
-                // Hàng Tiếp tục xem nếu người dùng đã xem video trước đó
                 if (selectedTopicKey == "all" && libState.history.isNotEmpty()) {
                     item(key = "continue_watching") {
                         VideoShelf(
@@ -252,10 +216,10 @@ fun HomeScreen(
                 if (loadingMore) {
                     item(key = "loading_more") {
                         Text(
-                            "Đang nạp thêm chủ đề…",
+                            "Đang nạp thêm…",
                             color = TextSub,
-                            fontSize = 14.sp,
-                            modifier = Modifier.padding(start = 36.dp),
+                            fontSize = 13.sp,
+                            modifier = Modifier.padding(start = 40.dp),
                         )
                     }
                 }
@@ -290,16 +254,18 @@ private fun VideoShelf(
 }
 
 @Composable
-private fun TopicChip(
+private fun FilterTab(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Button(
         onClick = onClick,
+        modifier = modifier,
         colors = ButtonDefaults.colors(
             containerColor = if (selected) Accent else Surface,
-            contentColor = Color.White,
+            contentColor = if (selected) Color.White else TextMain,
             focusedContainerColor = Color.White,
             focusedContentColor = Color.Black,
         ),

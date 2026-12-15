@@ -35,13 +35,33 @@ object StreamSourceBuilder {
         forceH264: Boolean,
         audioOnly: Boolean = false,
     ): List<BuiltSource> {
-        val chunkedFactory = DefaultDataSource.Factory(ctx, YoutubeChunkedDataSource.Factory())
-        val hlsDashFactory = DefaultDataSource.Factory(ctx, OkHttpDataSource.Factory(BiiPodRepository.sharedHttp))
+        val customHeaders = buildMap {
+            if (!data.referer.isNullOrBlank()) {
+                put("Referer", data.referer)
+                put("Origin", data.referer.trimEnd('/').substringBefore("/vi"))
+                put("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+            }
+        }
+        val progressiveFactory = if (customHeaders.isNotEmpty()) {
+            DefaultDataSource.Factory(
+                ctx,
+                OkHttpDataSource.Factory(BiiPodRepository.sharedHttp)
+                    .setDefaultRequestProperties(customHeaders),
+            )
+        } else {
+            DefaultDataSource.Factory(ctx, YoutubeChunkedDataSource.Factory())
+        }
+        val hlsDashFactory = DefaultDataSource.Factory(
+            ctx,
+            OkHttpDataSource.Factory(BiiPodRepository.sharedHttp).apply {
+                if (customHeaders.isNotEmpty()) setDefaultRequestProperties(customHeaders)
+            },
+        )
         val out = mutableListOf<BuiltSource>()
 
         if (audioOnly && !data.isLive) {
             data.pickAudio(forceH264)?.let { a ->
-                val src = ProgressiveMediaSource.Factory(chunkedFactory).createMediaSource(MediaItem.fromUri(a.url))
+                val src = ProgressiveMediaSource.Factory(progressiveFactory).createMediaSource(MediaItem.fromUri(a.url))
                 out.add(BuiltSource(src, "${data.source} · Chỉ nghe nhạc"))
             }
             if (out.isNotEmpty()) return out
@@ -57,18 +77,18 @@ object StreamSourceBuilder {
             return out
         }
 
-        // 1. Luồng ghép Video + Audio theo mức chất lượng đã chọn (chunked 2 MB chống kẹt đệm)
+        // 1. Luồng ghép Video + Audio theo mức chất lượng đã chọn (chunked 2 MB chống kẹt đệm cho YouTube, Referer chuẩn cho Bilibili)
         val v = data.pickVideo(maxHeight, forceH264)
         val a = data.pickAudio(forceH264)
         if (v != null && a != null) {
-            val videoSource = ProgressiveMediaSource.Factory(chunkedFactory).createMediaSource(MediaItem.fromUri(v.url))
-            val audioSource = ProgressiveMediaSource.Factory(chunkedFactory).createMediaSource(MediaItem.fromUri(a.url))
+            val videoSource = ProgressiveMediaSource.Factory(progressiveFactory).createMediaSource(MediaItem.fromUri(v.url))
+            val audioSource = ProgressiveMediaSource.Factory(progressiveFactory).createMediaSource(MediaItem.fromUri(a.url))
             val codecTag = if (v.isH264) "H.264" else "VP9/AV1"
             val qLabel = v.label.ifBlank { "${v.height ?: maxHeight}p" }
             out.add(BuiltSource(MergingMediaSource(videoSource, audioSource), "${data.source} · $qLabel · $codecTag"))
         }
 
-        // 2. Dự phòng HLS nếu YouTube trả HLS
+        // 2. Dự phòng HLS nếu có
         if (!data.hls.isNullOrBlank()) {
             out.add(
                 BuiltSource(
@@ -83,7 +103,7 @@ object StreamSourceBuilder {
             val qLabel = m.label.ifBlank { "${m.height ?: 360}p" }
             out.add(
                 BuiltSource(
-                    ProgressiveMediaSource.Factory(chunkedFactory).createMediaSource(MediaItem.fromUri(m.url)),
+                    ProgressiveMediaSource.Factory(progressiveFactory).createMediaSource(MediaItem.fromUri(m.url)),
                     "${data.source} · $qLabel gộp",
                 )
             )

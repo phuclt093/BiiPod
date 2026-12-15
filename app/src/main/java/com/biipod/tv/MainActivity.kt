@@ -18,6 +18,7 @@ import com.biipod.tv.data.VideoItem
 import com.biipod.tv.player.BiiPodPlayerScreen
 import com.biipod.tv.ui.components.NavItem
 import com.biipod.tv.ui.components.NavRail
+import com.biipod.tv.ui.screens.AccountScreen
 import com.biipod.tv.ui.screens.HomeScreen
 import com.biipod.tv.ui.screens.LibraryScreen
 import com.biipod.tv.ui.screens.SearchScreen
@@ -30,16 +31,19 @@ private sealed interface Screen {
     data object Home : Screen
     data object Search : Screen
     data object Library : Screen
+    data object Account : Screen
     data object Settings : Screen
     data object Update : Screen
     data object ServerSetup : Screen
-    data class Play(val video: VideoItem) : Screen
+    data class Play(val video: VideoItem, val queue: List<VideoItem> = emptyList()) : Screen
 }
 
 private val NAV_ITEMS = listOf(
     NavItem("home", "Trang chủ", "⌂"),
     NavItem("search", "Tìm kiếm", "⌕"),
     NavItem("library", "Thư viện", "☰"),
+    NavItem("account", "Tài khoản", "☺"),
+    NavItem("update", "Cập nhật", "↻"),
     NavItem("settings", "Cài đặt", "⚙"),
 )
 
@@ -60,9 +64,9 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                fun openVideo(v: VideoItem) {
+                fun openVideo(v: VideoItem, queue: List<VideoItem> = emptyList()) {
                     if (screen !is Screen.Play) previousScreen = screen
-                    screen = Screen.Play(v)
+                    screen = Screen.Play(v, queue)
                 }
 
                 fun openUpdate() {
@@ -77,8 +81,9 @@ class MainActivity : ComponentActivity() {
                     when (current) {
                         is Screen.Play -> BiiPodPlayerScreen(
                             video = current.video,
+                            playlistQueue = current.queue,
                             onExit = { screen = previousScreen },
-                            onPick = { next -> screen = Screen.Play(next) },
+                            onPick = { next, q -> screen = Screen.Play(next, q) },
                         )
 
                         Screen.Update -> UpdateScreen(
@@ -99,16 +104,19 @@ class MainActivity : ComponentActivity() {
                             selected = when (current) {
                                 Screen.Search -> "search"
                                 Screen.Library -> "library"
+                                Screen.Account -> "account"
                                 Screen.Settings -> "settings"
                                 else -> "home"
                             },
                             mode = settings.mode,
                             onSelect = { key ->
-                                screen = when (key) {
-                                    "search" -> Screen.Search
-                                    "library" -> Screen.Library
-                                    "settings" -> Screen.Settings
-                                    else -> Screen.Home
+                                when (key) {
+                                    "search" -> screen = Screen.Search
+                                    "library" -> screen = Screen.Library
+                                    "account" -> screen = Screen.Account
+                                    "update" -> openUpdate()
+                                    "settings" -> screen = Screen.Settings
+                                    else -> screen = Screen.Home
                                 }
                             },
                         )
@@ -117,20 +125,22 @@ class MainActivity : ComponentActivity() {
                             when (current) {
                                 Screen.Home -> HomeScreen(
                                     settings = settings,
-                                    onPick = ::openVideo,
-                                    onSearch = { screen = Screen.Search },
-                                    onUpdate = ::openUpdate,
+                                    onPick = { openVideo(it) },
                                     onSettings = { screen = Screen.Settings },
                                 )
 
                                 Screen.Search -> SearchScreen(
-                                    onPick = ::openVideo,
+                                    onPick = { openVideo(it) },
                                 )
 
                                 Screen.Library -> LibraryScreen(
                                     settings = settings,
-                                    onPick = ::openVideo,
-                                    onOpenServerSetup = { screen = Screen.ServerSetup },
+                                    onPick = { v, q -> openVideo(v, q) },
+                                    onOpenAccount = { screen = Screen.Account },
+                                )
+
+                                Screen.Account -> AccountScreen(
+                                    settings = settings,
                                 )
 
                                 Screen.Settings -> SettingsScreen(

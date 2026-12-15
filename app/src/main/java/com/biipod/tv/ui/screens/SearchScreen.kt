@@ -31,6 +31,7 @@ import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import com.biipod.tv.data.BiiPodRepository
 import com.biipod.tv.data.QUICK_SEARCH_CHIPS
+import com.biipod.tv.data.SearchProvider
 import com.biipod.tv.data.VideoItem
 import com.biipod.tv.ui.components.VideoCard
 import com.biipod.tv.ui.theme.Accent
@@ -43,9 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Màn hình Tìm kiếm tối ưu cho Remote TV:
- * - Gợi ý từ khóa tiếng Việt tức thì (bấm D-Pad chọn ngay không phải gõ hết)
- * - Lịch sử tìm kiếm gần đây & từ khóa phổ biến chọn bằng 1 bấm
+ * Tìm kiếm đa nguồn (YouTube & Bilibili) kèm gợi ý tiếng Việt UTF-8 tức thì.
  */
 @Composable
 fun SearchScreen(onPick: (VideoItem) -> Unit) {
@@ -53,6 +52,7 @@ fun SearchScreen(onPick: (VideoItem) -> Unit) {
     val scope = rememberCoroutineScope()
     val libState by BiiPodRepository.library(ctx).state.collectAsState()
 
+    var provider by remember { mutableStateOf(SearchProvider.YOUTUBE) }
     var query by remember { mutableStateOf("") }
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var results by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
@@ -63,7 +63,6 @@ fun SearchScreen(onPick: (VideoItem) -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
-    // Gợi ý từ khóa UTF-8 sau khi dừng gõ 280ms
     LaunchedEffect(query) {
         val q = query.trim()
         if (q.length < 2) {
@@ -74,19 +73,20 @@ fun SearchScreen(onPick: (VideoItem) -> Unit) {
         suggestions = BiiPodRepository.suggest(ctx, q)
     }
 
-    fun executeSearch(keyword: String) {
+    fun executeSearch(keyword: String, targetProvider: SearchProvider = provider) {
         val q = keyword.trim()
         if (q.isEmpty() || searching) return
         query = q
+        provider = targetProvider
         searching = true
         message = null
         scope.launch {
-            val resp = BiiPodRepository.search(ctx, q)
+            val resp = BiiPodRepository.search(ctx, q, targetProvider)
             results = resp.videos
             if (resp.error != null) {
                 message = resp.error
             } else if (results.isEmpty()) {
-                message = "Không tìm thấy kết quả cho \"$q\""
+                message = "Không tìm thấy kết quả trên ${targetProvider.label} cho \"$q\""
             }
             searching = false
         }
@@ -96,9 +96,32 @@ fun SearchScreen(onPick: (VideoItem) -> Unit) {
         Modifier
             .fillMaxSize()
             .background(Bg)
-            .padding(horizontal = 36.dp, vertical = 24.dp)
+            .padding(horizontal = 44.dp, vertical = 24.dp)
     ) {
-        Text("Tìm kiếm", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Tìm kiếm", color = TextMain, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(8.dp))
+            SearchProvider.entries.forEach { p ->
+                val active = p == provider
+                Button(
+                    onClick = {
+                        provider = p
+                        if (query.isNotBlank()) executeSearch(query, p)
+                    },
+                    colors = ButtonDefaults.colors(
+                        containerColor = if (active) Accent else Surface,
+                        contentColor = Color.White,
+                        focusedContainerColor = Color.White,
+                        focusedContentColor = Color.Black,
+                    ),
+                ) { Text(p.label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
+            }
+        }
+
         Spacer(Modifier.height(14.dp))
 
         Row(
@@ -119,7 +142,12 @@ fun SearchScreen(onPick: (VideoItem) -> Unit) {
                 contentAlignment = Alignment.CenterStart,
             ) {
                 if (query.isEmpty()) {
-                    Text("Nhập tên bài hát, phim, kênh… (bấm OK mở bàn phím)", color = TextSub, fontSize = 16.sp)
+                    Text(
+                        if (provider == SearchProvider.BILIBILI) "Tìm anime, phim, video trên Bilibili…"
+                        else "Nhập tên bài hát, phim, kênh…",
+                        color = TextSub,
+                        fontSize = 16.sp,
+                    )
                 }
                 BasicTextField(
                     value = query,
@@ -145,79 +173,62 @@ fun SearchScreen(onPick: (VideoItem) -> Unit) {
                     focusedContentColor = Color.Black,
                 ),
             ) {
-                Text(if (searching) "Đang tìm…" else "Tìm ngay", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(if (searching) "Đang tìm…" else "Tìm", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             }
         }
 
-        // Gợi ý tức thì khi đang nhập
         if (suggestions.isNotEmpty()) {
-            Spacer(Modifier.height(12.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Spacer(Modifier.height(10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(suggestions) { sug ->
                     Button(
                         onClick = { executeSearch(sug) },
-                        colors = ButtonDefaults.colors(
-                            containerColor = Surface,
-                            contentColor = TextMain,
-                            focusedContainerColor = Accent,
-                            focusedContentColor = Color.White,
-                        ),
-                    ) { Text("⌕ $sug", fontSize = 13.sp) }
+                        colors = ButtonDefaults.colors(containerColor = Surface, contentColor = TextMain, focusedContainerColor = Accent, focusedContentColor = Color.White),
+                    ) { Text(sug, fontSize = 13.sp) }
                 }
             }
         }
 
-        // Lịch sử tìm kiếm & từ khóa nhanh khi chưa có kết quả
         if (results.isEmpty() && !searching) {
             if (libState.recentSearches.isNotEmpty()) {
-                Spacer(Modifier.height(18.dp))
-                Text("Tìm gần đây", color = TextSub, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(16.dp))
+                Text("Tìm gần đây", color = TextSub, fontSize = 13.sp)
                 Spacer(Modifier.height(8.dp))
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(libState.recentSearches) { kw ->
                         Button(
                             onClick = { executeSearch(kw) },
-                            colors = ButtonDefaults.colors(
-                                containerColor = Surface,
-                                contentColor = TextMain,
-                                focusedContainerColor = Accent,
-                                focusedContentColor = Color.White,
-                            ),
+                            colors = ButtonDefaults.colors(containerColor = Surface, contentColor = TextMain, focusedContainerColor = Accent, focusedContentColor = Color.White),
                         ) { Text("↺ $kw", fontSize = 13.sp) }
                     }
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
-            Text("Gợi ý phổ biến trên TV", color = TextSub, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(16.dp))
+            Text("Gợi ý nhanh", color = TextSub, fontSize = 13.sp)
             Spacer(Modifier.height(8.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(QUICK_SEARCH_CHIPS) { kw ->
                     Button(
                         onClick = { executeSearch(kw) },
-                        colors = ButtonDefaults.colors(
-                            containerColor = Surface,
-                            contentColor = TextMain,
-                            focusedContainerColor = Accent,
-                            focusedContentColor = Color.White,
-                        ),
+                        colors = ButtonDefaults.colors(containerColor = Surface, contentColor = TextMain, focusedContainerColor = Accent, focusedContentColor = Color.White),
                     ) { Text(kw, fontSize = 13.sp) }
                 }
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
         message?.let {
-            Text(it, color = Accent, fontSize = 16.sp)
-            Spacer(Modifier.height(12.dp))
+            Text(it, color = Accent, fontSize = 15.sp)
+            Spacer(Modifier.height(10.dp))
         }
 
         if (results.isNotEmpty()) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 250.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
+                columns = GridCells.Adaptive(minSize = 248.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(bottom = 36.dp),
             ) {
                 items(results, key = { it.id }) { v ->

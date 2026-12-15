@@ -161,6 +161,7 @@ fun SettingsScreen(
                     active = false,
                     onClick = {
                         BiiPodRepository.direct.clearCache()
+                        BiiPodRepository.bilibili.clearCache()
                         ctx.imageLoader.memoryCache?.clear()
                         notice = "Đã xóa sạch bộ nhớ đệm BiiPod."
                     },

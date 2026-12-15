@@ -14,6 +14,7 @@ import okhttp3.OkHttpClient
 object BiiPodRepository {
     val sharedHttp: OkHttpClient by lazy { DirectYouTubeSource.createSharedOkHttp() }
     val direct: DirectYouTubeSource by lazy { DirectYouTubeSource(sharedHttp) }
+    val bilibili: BilibiliSource by lazy { BilibiliSource(sharedHttp) }
 
     @Volatile
     private var localLib: LocalLibrary? = null
@@ -47,6 +48,14 @@ object BiiPodRepository {
 
     suspend fun feed(ctx: Context, topic: Topic, forceRefresh: Boolean = false): FeedResponse {
         val cfg = currentSettings(ctx)
+        if (topic.isBilibili) {
+            return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+                runCatching { serverApi(cfg.serverUrl).biliHome() }
+                    .getOrElse { bilibili.home(forceRefresh) }
+            } else {
+                bilibili.home(forceRefresh)
+            }
+        }
         return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
             runCatching { serverApi(cfg.serverUrl).feed(topic.key) }
                 .getOrElse { FeedResponse(error = "Không kết nối được server: ${it.message}") }
@@ -55,9 +64,21 @@ object BiiPodRepository {
         }
     }
 
-    suspend fun search(ctx: Context, query: String): SearchResponse {
+    suspend fun search(
+        ctx: Context,
+        query: String,
+        provider: SearchProvider = SearchProvider.YOUTUBE,
+    ): SearchResponse {
         library(ctx).addSearchQuery(query)
         val cfg = currentSettings(ctx)
+        if (provider == SearchProvider.BILIBILI) {
+            return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+                runCatching { serverApi(cfg.serverUrl).biliSearch(query) }
+                    .getOrElse { bilibili.search(query) }
+            } else {
+                bilibili.search(query)
+            }
+        }
         return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
             runCatching { serverApi(cfg.serverUrl).search(query) }
                 .getOrElse { SearchResponse(error = "Lỗi tìm kiếm server: ${it.message}") }
@@ -77,13 +98,15 @@ object BiiPodRepository {
 
     suspend fun streams(ctx: Context, videoId: String, fresh: Boolean = false): StreamsResponse {
         val cfg = currentSettings(ctx)
-        return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
-            runCatching {
-                val res = serverApi(cfg.serverUrl).streams(videoId, cfg.maxHeight, cfg.forceH264, fresh)
-                res
+        if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+            return runCatching {
+                serverApi(cfg.serverUrl).streams(videoId, cfg.maxHeight, cfg.forceH264, fresh)
             }.getOrElse {
                 StreamsResponse(id = videoId, error = "Không gọi được server: ${it.message}")
             }
+        }
+        return if (isBiliId(videoId)) {
+            bilibili.streams(videoId, fresh)
         } else {
             direct.streams(videoId, fresh)
         }
@@ -162,5 +185,28 @@ object BiiPodRepository {
         val ok = tmp.ping()
         tmp.close()
         return ok
+    }
+
+    suspend fun qrStartOnServer(ctx: Context): QrStartResponse {
+        val cfg = currentSettings(ctx)
+        if (cfg.serverUrl.isBlank()) return QrStartResponse(error = "Chưa cấu hình server")
+        return runCatching { serverApi(cfg.serverUrl).qrStart() }
+            .getOrElse { QrStartResponse(error = it.message ?: "Không tạo được mã QR") }
+    }
+
+    suspend fun qrPollOnServer(ctx: Context, pollToken: String): QrPollResponse {
+        val cfg = currentSettings(ctx)
+        if (cfg.serverUrl.isBlank()) return QrPollResponse(status = "expired")
+        val res = runCatching { serverApi(cfg.serverUrl).qrPoll(pollToken) }
+            .getOrElse { QrPollResponse(status = "pending") }
+        if (res.status == "approved" && res.user != null) {
+            _user.value = res.user
+            library(ctx).signInProfile(
+                name = res.user.name.ifBlank { res.user.email },
+                identifier = res.user.email,
+                provider = "google",
+            )
+        }
+        return res
     }
 }

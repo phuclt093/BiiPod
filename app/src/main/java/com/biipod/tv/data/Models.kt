@@ -12,6 +12,11 @@ enum class SourceMode(val key: String, val label: String) {
     }
 }
 
+enum class SearchProvider(val key: String, val label: String) {
+    YOUTUBE("youtube", "YouTube"),
+    BILIBILI("bilibili", "Bilibili"),
+}
+
 @Serializable
 data class Author(
     val name: String = "",
@@ -33,11 +38,32 @@ data class VideoItem(
     val watchedMs: Long = 0L,
     val totalMs: Long = 0L,
 ) {
+    val isBilibili: Boolean
+        get() = isBiliId(id)
+
     val watchProgress: Float
         get() = if (totalMs > 10_000L && watchedMs > 0L) {
             (watchedMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
         } else 0f
 }
+
+fun isBiliId(id: String): Boolean = id.startsWith("bili_", ignoreCase = true)
+
+@Serializable
+data class Playlist(
+    val id: String = "",
+    val name: String = "",
+    val items: List<VideoItem> = emptyList(),
+    val createdAt: Long = 0L,
+)
+
+@Serializable
+data class AccountProfile(
+    val id: String = "guest",
+    val name: String = "Khách",
+    val identifier: String = "", // Số điện thoại hoặc Email Google
+    val provider: String = "guest", // guest | phone | google | qr | server
+)
 
 @Serializable
 data class StreamFormat(
@@ -72,13 +98,13 @@ data class StreamsResponse(
     val isLive: Boolean = false,
     val hls: String? = null,
     val dash: String? = null,
+    val referer: String? = null,
     val video: List<StreamFormat> = emptyList(),
     val audio: List<StreamFormat> = emptyList(),
     val muxed: List<StreamFormat> = emptyList(),
     val related: List<VideoItem> = emptyList(),
     val error: String? = null,
 ) {
-    /** Các mức độ phân giải thực có (để người dùng đổi chất lượng ngay trong trình phát) */
     fun availableHeights(forceH264: Boolean): List<Int> {
         val pool = if (forceH264) {
             video.filter { it.isH264 }.ifEmpty { video }
@@ -109,7 +135,6 @@ data class StreamsResponse(
         val pool = if (forceH264) {
             audio.filter { it.isAac }.ifEmpty { audio }
         } else audio
-        // Ưu tiên mức ~128kbps mượt mà, tải nhanh trên TV Box
         val targetBps = 128_000
         return pool.minByOrNull { kotlin.math.abs(it.bitrate - targetBps) } ?: pool.firstOrNull()
     }
@@ -157,41 +182,73 @@ data class LibraryResponse(
     val items: List<VideoItem> = emptyList(),
 )
 
+@Serializable
+data class QrStartResponse(
+    val code: String = "",
+    val poll: String = "",
+    val url: String = "",
+    val expiresIn: Int = 120,
+    val error: String? = null,
+)
+
+@Serializable
+data class QrPollResponse(
+    val status: String = "", // pending | approved | expired
+    val user: User? = null,
+    val error: String? = null,
+)
+
 data class Topic(
     val key: String,
     val label: String,
     val query: String,
     val isTrending: Boolean = false,
+    val isBilibili: Boolean = false,
+)
+
+/**
+ * 6 bộ lọc tinh gọn trên thanh Trang chủ (bỏ rối rắm 14 chip dài) —
+ * phần "Tất cả" vẫn nạp đầy đủ các hàng nội dung đa dạng bên dưới.
+ */
+val HOME_FILTER_TOPICS: List<Topic> = listOf(
+    Topic("trending", "Thịnh hành", "thịnh hành việt nam mới nhất", isTrending = true),
+    Topic("music", "Âm nhạc", "nhạc trẻ hay mới nhất việt nam"),
+    Topic("movies", "Phim", "phim hay thuyết minh review phim"),
+    Topic("bilibili", "Bilibili", "anime hoạt hình trung quốc", isBilibili = true),
+    Topic("live", "Trực tiếp", "trực tiếp live việt nam"),
 )
 
 val BIIPOD_TOPICS: List<Topic> = listOf(
     Topic("trending", "Thịnh hành Việt Nam", "thịnh hành việt nam mới nhất", isTrending = true),
+    Topic("bilibili", "Bilibili · Anime & Phim", "anime hoạt hình trung quốc", isBilibili = true),
     Topic("music", "Âm nhạc", "nhạc trẻ hay mới nhất việt nam"),
     Topic("movies", "Phim & Hoạt hình", "phim hay thuyết minh review phim"),
-    Topic("news", "Tin tức hôm nay", "tin tức thời sự việt nam mới nhất hôm nay"),
     Topic("sports", "Thể thao & Bóng đá", "bóng đá highlights thể thao mới nhất"),
+    Topic("news", "Tin tức hôm nay", "tin tức thời sự việt nam mới nhất hôm nay"),
     Topic("comedy", "Hài kịch & Giải trí", "hài kịch giải trí việt nam"),
     Topic("kids", "Thiếu nhi", "hoạt hình thiếu nhi việt nam"),
     Topic("gaming", "Trò chơi", "gameplay game hay việt nam"),
-    Topic("food", "Ẩm thực", "ẩm thực nấu ăn ngon việt nam"),
-    Topic("travel", "Du lịch & Khám phá", "du lịch vlog khám phá việt nam"),
-    Topic("tech", "Công nghệ", "đánh giá công nghệ mới nhất"),
-    Topic("podcast", "Podcast & Trò chuyện", "podcast trò chuyện hay"),
-    Topic("learning", "Học tập & Kiến thức", "kiến thức khoa học giải thích"),
     Topic("live", "Trực tiếp", "trực tiếp live việt nam"),
 )
 
 val QUICK_SEARCH_CHIPS: List<String> = listOf(
     "Nhạc trẻ mới nhất",
-    "Nhạc Bolero trữ tình",
-    "Phim hành động thuyết minh",
+    "Nhạc Bolero",
+    "Phim thuyết minh",
+    "Anime Bilibili",
     "Tin tức hôm nay",
     "Bóng đá highlights",
-    "Hài Trấn Thành",
-    "Hoạt hình Doraemon",
+    "Hoạt hình thiếu nhi",
     "Nhạc Lofi chill",
-    "Karaoke nhạc vàng",
-    "Ẩm thực đường phố",
+)
+
+val QUICK_PLAYLIST_NAMES: List<String> = listOf(
+    "Nhạc hay mỗi ngày",
+    "Phim cuối tuần",
+    "Anime Bilibili",
+    "Thiếu nhi",
+    "Tin tức & Podcast",
+    "Tập thể dục",
 )
 
 fun formatDuration(seconds: Long): String {

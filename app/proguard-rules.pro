@@ -31,3 +31,6 @@
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
 -dontwarn java.lang.invoke.StringConcatFactory
+
+# ZXing QR code generator
+-dontwarn com.google.zxing.**

@@ -121,6 +121,37 @@ class ServerApiClient(baseUrl: String) {
         runCatching { client.post("$base/api/auth/logout") }
     }
 
+    @Serializable
+    private data class QrActionBody(val action: String, val poll: String = "")
+
+    suspend fun qrStart(): QrStartResponse =
+        client.post("$base/api/auth/qr") {
+            contentType(ContentType.Application.Json)
+            setBody(QrActionBody(action = "start"))
+        }.body()
+
+    suspend fun qrPoll(pollToken: String): QrPollResponse =
+        client.post("$base/api/auth/qr") {
+            contentType(ContentType.Application.Json)
+            setBody(QrActionBody(action = "poll", poll = pollToken))
+        }.body()
+
+    suspend fun biliHome(): FeedResponse {
+        val raw = client.get("$base/api/bili/home").bodyAsText()
+        val obj = jsonConfig.parseToJsonElement(raw).jsonObject
+        val items = obj["items"]?.let { jsonConfig.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(VideoItem.serializer()), it) }
+            .orEmpty()
+        return FeedResponse(videos = items, label = "Bilibili")
+    }
+
+    suspend fun biliSearch(query: String): SearchResponse {
+        val raw = client.get("$base/api/bili/search") { parameter("q", query) }.bodyAsText()
+        val obj = jsonConfig.parseToJsonElement(raw).jsonObject
+        val items = obj["items"]?.let { jsonConfig.decodeFromJsonElement(kotlinx.serialization.builtins.ListSerializer(VideoItem.serializer()), it) }
+            .orEmpty()
+        return SearchResponse(videos = items)
+    }
+
     suspend fun library(listKey: String): LibraryResponse =
         client.get("$base/api/library") { parameter("list", listKey) }.body()
 

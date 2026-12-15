@@ -14,8 +14,8 @@ android {
         // minSdk 21 hỗ trợ từ Android 5.0+ cho TV Box đời cũ (Amlogic/Allwinner/Rockchip)
         minSdk = 21
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.0.5"
+        versionCode = 7
+        versionName = "1.1.0"
         multiDexEnabled = true
     }
 
@@ -101,6 +101,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.okhttp)
     implementation(libs.newpipe.extractor)
+    implementation(libs.zxing.core)
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
