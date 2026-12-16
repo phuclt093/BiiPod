@@ -266,6 +266,7 @@
       <h3>👤 Tài khoản &amp; Cài đặt BiiPod</h3>
       <div class="modal-tabs">
         <button type="button" class="btn sm primary" data-atab="profile">Hồ sơ &amp; Đăng nhập</button>
+        <button type="button" class="btn sm ghost" data-atab="bilibili">📺 Bilibili</button>
         <button type="button" class="btn sm ghost" data-atab="sync">Sao lưu / Đồng bộ</button>
         <button type="button" class="btn sm ghost" data-atab="server">⚙ Server riêng</button>
       </div>
@@ -279,6 +280,47 @@
         <div class="modal-foot">
           <button type="button" class="btn sm ghost" id="btnLogoutAcct">Dùng chế độ Khách</button>
           <button type="button" class="btn sm primary" id="btnLoginAcct">✓ Đăng nhập</button>
+        </div>
+      </div>
+
+      <div id="atab-bilibili" style="display:none;">
+        <div id="biliLoggedInBox" style="display:none;">
+          <div class="bili-user-card">
+            <img id="biliUserAvatar" class="bili-user-av" referrerpolicy="no-referrer" src="icon.svg" alt="" />
+            <div style="min-width:0;flex:1;">
+              <div style="font-weight:800;font-size:15px;color:#fff;" id="biliUserName">Thành viên Bilibili</div>
+              <div style="font-size:12px;color:#38bdf8;font-weight:700;" id="biliUserBadge">Thành viên</div>
+              <div style="font-size:11.5px;color:#98a2bc;margin-top:2px;" id="biliUserUid"></div>
+            </div>
+          </div>
+          <p style="color:#6ee7b7;font-size:12.5px;margin:10px 0 12px;">✓ Đã kết nối tài khoản Bilibili.tv — Tự động mở khóa <strong>1080P HD</strong> và các tập Anime yêu cầu đăng nhập / VIP của bạn.</p>
+          <div class="modal-foot" style="justify-content:flex-start;">
+            <button type="button" class="btn sm ghost" id="btnBiliRecheck">🔄 Kiểm tra lại phiên</button>
+            <button type="button" class="btn sm ghost" id="btnBiliLogout" style="color:#fda4af;">🚪 Đăng xuất Bilibili</button>
+          </div>
+        </div>
+
+        <div id="biliLoginBox">
+          <p style="margin-top:0;">Đăng nhập tài khoản <strong>Bilibili.tv</strong> để mở khóa chất lượng <strong>1080P HD</strong> và các tập phim dành cho thành viên / VIP. Phiên đăng nhập chỉ lưu cục bộ trên trình duyệt của bạn.</p>
+          <div class="bili-qr-box">
+            <div class="bili-qr-frame">
+              <img id="biliQrImg" alt="Mã QR đăng nhập Bilibili" />
+            </div>
+            <div class="bili-qr-side">
+              <strong style="font-size:13.5px;color:#fff;">Cách 1: Quét mã QR (App Bilibili)</strong>
+              <div id="biliQrStatus" class="bili-qr-status">Bấm tạo mã QR để quét bằng ứng dụng Bilibili trên điện thoại…</div>
+              <button type="button" class="btn sm primary" id="btnBiliGenQr">🔄 Tạo mã QR mới</button>
+            </div>
+          </div>
+
+          <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
+            <strong style="display:block;font-size:13px;margin-bottom:6px;color:#fff;">Cách 2: Dán Cookie <code>SESSDATA</code> (cho người đăng nhập Web bằng Google/Email)</strong>
+            <div style="display:flex;gap:8px;">
+              <input type="password" id="inpBiliCookie" placeholder="Dán giá trị SESSDATA hoặc chuỗi Cookie từ bilibili.tv…" style="margin:0;" />
+              <button type="button" class="btn sm primary" id="btnBiliSaveCookie" style="white-space:nowrap;">✓ Kết nối</button>
+            </div>
+            <p style="font-size:11.5px;margin:6px 0 0;color:#8e99b3;">Mẹo: Mở <code>bilibili.tv</code> (đã đăng nhập) → nhấn <strong>F12</strong> → <strong>Storage / Application</strong> → <strong>Cookies</strong> → copy giá trị mục <code>SESSDATA</code> rồi dán vào đây.</p>
+          </div>
         </div>
       </div>
 

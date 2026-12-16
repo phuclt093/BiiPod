@@ -195,6 +195,25 @@ nav.suite a.on { background: rgba(255,59,92,.18); color: #ff7a59; border: 1px so
   font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 5px; letter-spacing: .2px;
 }
 .bili-chip.active { background: linear-gradient(135deg, #00a1d6, #38bdf8) !important; color: #fff !important; }
+.bili-user-card {
+  display: flex; align-items: center; gap: 12px; padding: 12px;
+  background: var(--bg-2); border: 1px solid rgba(56,189,248,.35); border-radius: 12px;
+}
+.bili-user-av {
+  width: 50px; height: 50px; border-radius: 50%; object-fit: cover;
+  border: 2px solid #38bdf8; background: #101420; flex-shrink: 0;
+}
+.bili-qr-box {
+  display: flex; gap: 14px; align-items: center; padding: 12px;
+  background: var(--bg-2); border: 1px solid var(--border); border-radius: 12px; flex-wrap: wrap;
+}
+.bili-qr-frame {
+  width: 148px; height: 148px; background: #fff; border-radius: 10px; padding: 6px;
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.bili-qr-frame img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.bili-qr-side { flex: 1; min-width: 170px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.bili-qr-status { font-size: 12.5px; color: #cbd5e1; line-height: 1.45; }
 @media (max-width: 780px) {
   .filter-grid { grid-template-columns: repeat(2, 1fr); }
 }

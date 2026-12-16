@@ -5,6 +5,7 @@
   const LS_ACTIVE_ACCT = 'biipod_active_acct_v2';
   const LS_SERVER = 'biipod_custom_server';
   const LS_AUTOPLAY = 'biipod_autoplay_v1';
+  const LS_BILI_AUTH = 'biipod_bili_auth_v1';
 
   const $ = (id) => document.getElementById(id);
 
@@ -96,6 +97,8 @@
   let activePlaylistViewId = null;
   let isMiniPip = false;
   let toastTimer = null;
+  let biliQrPollTimer = null;
+  let biliQrTicket = '';
   let deferredPrompt = null;
 
   // Queue state (dùng khi phát Playlist)
@@ -115,6 +118,136 @@
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  /* ==================== ĐĂNG NHẬP BILIBILI.TV (QR + COOKIE SESSDATA) ==================== */
+  function getBiliAuth() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(LS_BILI_AUTH) || 'null');
+      return (raw && raw.cookie) ? raw : null;
+    } catch (_) { return null; }
+  }
+
+  function saveBiliAuth(cookie, user) {
+    localStorage.setItem(LS_BILI_AUTH, JSON.stringify({ cookie, user: user || null, savedAt: Date.now() }));
+  }
+
+  function clearBiliAuth() {
+    localStorage.removeItem(LS_BILI_AUTH);
+  }
+
+  function getBiliFetchHeaders() {
+    const auth = getBiliAuth();
+    return auth && auth.cookie ? { 'X-Bili-Cookie': auth.cookie } : {};
+  }
+
+  function stopBiliQrPoll() {
+    if (biliQrPollTimer) {
+      clearTimeout(biliQrPollTimer);
+      biliQrPollTimer = null;
+    }
+  }
+
+  function renderBiliAuthPanel() {
+    const auth = getBiliAuth();
+    const loggedBox = $('biliLoggedInBox');
+    const loginBox = $('biliLoginBox');
+    if (!loggedBox || !loginBox) return;
+
+    if (auth && auth.cookie) {
+      stopBiliQrPoll();
+      loggedBox.style.display = 'block';
+      loginBox.style.display = 'none';
+      const u = auth.user || {};
+      const av = $('biliUserAvatar');
+      if (av) av.src = u.avatar || 'icon.svg';
+      const nm = $('biliUserName');
+      if (nm) nm.textContent = u.nickname || 'Thành viên Bilibili';
+      const bd = $('biliUserBadge');
+      if (bd) bd.textContent = u.vipLabel || (u.isVip ? '⭐ Bilibili VIP / Premium' : '✓ Thành viên Bilibili');
+      const uid = $('biliUserUid');
+      if (uid) uid.textContent = u.mid ? `UID: ${u.mid}` : '';
+    } else {
+      loggedBox.style.display = 'none';
+      loginBox.style.display = 'block';
+    }
+  }
+
+  async function startBiliQrLogin() {
+    stopBiliQrPoll();
+    const qrImg = $('biliQrImg');
+    const qrStatus = $('biliQrStatus');
+    if (qrStatus) qrStatus.textContent = 'Đang tạo mã QR từ Bilibili.tv…';
+    if (qrImg) qrImg.removeAttribute('src');
+
+    try {
+      const r = await fetch('/api/bili-auth?action=qr');
+      const d = await r.json();
+      if (!d || !d.ok || !d.qrUrl || !d.ticket) {
+        if (qrStatus) qrStatus.textContent = (d && d.error) || 'Không tạo được mã QR. Bạn có thể dùng Cách 2 (Cookie SESSDATA).';
+        return;
+      }
+      biliQrTicket = d.ticket;
+      if (qrImg) {
+        qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&margin=6&data=${encodeURIComponent(d.qrUrl)}`;
+      }
+      if (qrStatus) qrStatus.textContent = 'Mở ứng dụng Bilibili trên điện thoại → Quét mã QR này để đăng nhập.';
+
+      const pollOnce = async () => {
+        if (!accountModal.classList.contains('open') || $('atab-bilibili').style.display === 'none') {
+          stopBiliQrPoll();
+          return;
+        }
+        try {
+          const pr = await fetch(`/api/bili-auth?action=poll&ticket=${encodeURIComponent(biliQrTicket)}`);
+          const pd = await pr.json();
+          if (pd && pd.status === 'confirmed' && pd.cookie) {
+            stopBiliQrPoll();
+            saveBiliAuth(pd.cookie, pd.user);
+            renderBiliAuthPanel();
+            showToast(`✓ Đã đăng nhập Bilibili: ${(pd.user && pd.user.nickname) || 'Thành viên'}!`);
+            if (currentVideo && isBiliId(currentVideo.id)) openVideo(currentVideo, { keepQueue: true });
+            else if (currentCat === 'bilibili') loadTrending('bilibili');
+            return;
+          }
+          if (pd && pd.status === 'scanned') {
+            if (qrStatus) qrStatus.textContent = '📱 Đã quét mã! Hãy bấm Xác nhận trên điện thoại…';
+          } else if (pd && pd.status === 'expired') {
+            stopBiliQrPoll();
+            if (qrStatus) qrStatus.textContent = '⏱ Mã QR đã hết hạn. Bấm “Tạo mã QR mới” để thử lại.';
+            return;
+          } else if (pd && pd.status === 'error') {
+            stopBiliQrPoll();
+            if (qrStatus) qrStatus.textContent = pd.error || 'Lỗi xác nhận QR. Thử tạo mã mới hoặc dùng Cookie.';
+            return;
+          }
+        } catch (_) {}
+        biliQrPollTimer = setTimeout(pollOnce, 2500);
+      };
+      biliQrPollTimer = setTimeout(pollOnce, 2500);
+    } catch (_) {
+      if (qrStatus) qrStatus.textContent = 'Lỗi kết nối khi tạo mã QR Bilibili.';
+    }
+  }
+
+  function openAccountModalTab(targetTab) {
+    renderSavedAccounts();
+    renderBiliAuthPanel();
+    serverUrlInput.value = localStorage.getItem(LS_SERVER) || '';
+    accountModal.classList.add('open');
+    const tab = targetTab || 'profile';
+    document.querySelectorAll('[data-atab]').forEach((b) => {
+      b.className = 'btn sm ' + (b.getAttribute('data-atab') === tab ? 'primary' : 'ghost');
+    });
+    ['profile', 'bilibili', 'sync', 'server'].forEach((k) => {
+      const el = $(`atab-${k}`);
+      if (el) el.style.display = (k === tab) ? 'block' : 'none';
+    });
+    if (tab === 'bilibili' && !getBiliAuth()) {
+      startBiliQrLogin();
+    } else {
+      stopBiliQrPoll();
+    }
   }
 
   /* ==================== TÀI KHOẢN & THƯ VIỆN ĐA HỒ SƠ ==================== */
@@ -1181,7 +1314,9 @@
 
     relatedList.innerHTML = '<div class="state-box" style="padding:18px;">Đang tải video liên quan…</div>';
     try {
-      const r = await fetch(`/api/video?id=${encodeURIComponent(id)}`);
+      const r = await fetch(`/api/video?id=${encodeURIComponent(id)}`, {
+        headers: isBili ? getBiliFetchHeaders() : {}
+      });
       const data = await r.json();
       if (!currentVideo || currentVideo.id !== id) return;
       if (data && data.ok) {
@@ -1219,9 +1354,14 @@
               const webUrl = getVideoShareUrl(currentVideo);
               playerFrame.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:100%;padding:24px;text-align:center;color:#e2e8f0;">
                 <div style="font-size:15px;font-weight:700;color:#fda4af;">⚠ ${escapeHtml(errMsg)}</div>
-                <a class="btn sm primary" href="${escapeHtml(webUrl)}" target="_blank" rel="noopener">Mở trên Bilibili.tv ↗</a>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+                  <button type="button" class="btn sm primary" id="btnInlineBiliLogin">📺 Đăng nhập Bilibili</button>
+                  <a class="btn sm ghost" href="${escapeHtml(webUrl)}" target="_blank" rel="noopener">Mở trên Bilibili.tv ↗</a>
+                </div>
               </div>`;
-              updatePlayerModeUi('Nguồn phát: <strong style="color:#fda4af;">Bilibili (Yêu cầu VIP / Khóa vùng)</strong>', false);
+              const ilBtn = $('btnInlineBiliLogin');
+              if (ilBtn) ilBtn.addEventListener('click', () => openAccountModalTab('bilibili'));
+              updatePlayerModeUi('Nguồn phát: <strong style="color:#fda4af;">Bilibili (Yêu cầu đăng nhập / VIP)</strong>', false);
             }
           }
         }
@@ -1315,6 +1455,18 @@
       btnRefresh.addEventListener('click', () => loadTrending(currentCat, { forceFresh: true }));
       feedActions.appendChild(btnRefresh);
 
+      if (currentCat === 'bilibili') {
+        const bAuth = getBiliAuth();
+        const btnBiliAcct = document.createElement('button');
+        btnBiliAcct.type = 'button';
+        btnBiliAcct.className = 'btn sm ' + (bAuth ? 'ghost on' : 'primary');
+        btnBiliAcct.textContent = bAuth
+          ? `📺 ${(bAuth.user && bAuth.user.nickname) || 'Bilibili'} ✓`
+          : '📺 Đăng nhập Bilibili (1080P)';
+        btnBiliAcct.addEventListener('click', () => openAccountModalTab('bilibili'));
+        feedActions.prepend(btnBiliAcct);
+      }
+
       const labels = {
         all: 'Khám phá & Đề xuất cho bạn',
         bilibili: '📺 Bilibili · Anime & Phim giải trí',
@@ -1362,7 +1514,9 @@
       const uniqueExclude = [...new Set(excludeIds)].slice(0, 42);
       if (uniqueExclude.length) qs.set('exclude', uniqueExclude.join(','));
 
-      const r = await fetch(`/api/trending?${qs.toString()}`);
+      const r = await fetch(`/api/trending?${qs.toString()}`, {
+        headers: currentCat === 'bilibili' ? getBiliFetchHeaders() : {}
+      });
       const d = await r.json();
       const items = (d && d.items) || [];
 
@@ -1459,7 +1613,9 @@
         if (searchFilters.sort) qs.set('sort', searchFilters.sort);
       }
 
-      const r = await fetch(`/api/search?${qs.toString()}`);
+      const r = await fetch(`/api/search?${qs.toString()}`, {
+        headers: prov === 'bilibili' ? getBiliFetchHeaders() : {}
+      });
       const d = await r.json();
       if (d && d.directVideoId) {
         openVideo(d.directVideoId, { keepQueue: false });
@@ -1925,24 +2081,83 @@
   });
 
   // Account & Settings Modal
-  btnAccount.addEventListener('click', () => {
-    renderSavedAccounts();
-    serverUrlInput.value = localStorage.getItem(LS_SERVER) || '';
-    accountModal.classList.add('open');
-  });
-  $('btnCloseAcctModal').addEventListener('click', () => accountModal.classList.remove('open'));
-  accountModal.addEventListener('click', (e) => { if (e.target === accountModal) accountModal.classList.remove('open'); });
+  btnAccount.addEventListener('click', () => openAccountModalTab('profile'));
+  $('btnCloseAcctModal').addEventListener('click', () => { stopBiliQrPoll(); accountModal.classList.remove('open'); });
+  accountModal.addEventListener('click', (e) => { if (e.target === accountModal) { stopBiliQrPoll(); accountModal.classList.remove('open'); } });
   document.querySelectorAll('[data-atab]').forEach((tabBtn) => {
     tabBtn.addEventListener('click', () => {
-      const target = tabBtn.getAttribute('data-atab');
-      document.querySelectorAll('[data-atab]').forEach((b) => {
-        b.className = 'btn sm ' + (b === tabBtn ? 'primary' : 'ghost');
-      });
-      ['profile', 'sync', 'server'].forEach((k) => {
-        $(`atab-${k}`).style.display = (k === target) ? 'block' : 'none';
-      });
+      openAccountModalTab(tabBtn.getAttribute('data-atab'));
     });
   });
+
+  const btnBiliGenQr = $('btnBiliGenQr');
+  if (btnBiliGenQr) btnBiliGenQr.addEventListener('click', startBiliQrLogin);
+
+  const btnBiliSaveCookie = $('btnBiliSaveCookie');
+  if (btnBiliSaveCookie) {
+    btnBiliSaveCookie.addEventListener('click', async () => {
+      const inp = $('inpBiliCookie');
+      const raw = (inp && inp.value || '').trim();
+      if (!raw) { showToast('Vui lòng dán SESSDATA hoặc Cookie từ bilibili.tv.'); return; }
+      btnBiliSaveCookie.disabled = true;
+      btnBiliSaveCookie.textContent = 'Đang kiểm tra…';
+      try {
+        const r = await fetch('/api/bili-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cookie: raw })
+        });
+        const d = await r.json();
+        if (d && d.ok && d.cookie) {
+          saveBiliAuth(d.cookie, d.user);
+          if (inp) inp.value = '';
+          renderBiliAuthPanel();
+          showToast(`✓ Đã đăng nhập Bilibili: ${(d.user && d.user.nickname) || 'Thành viên'}!`);
+          if (currentVideo && isBiliId(currentVideo.id)) openVideo(currentVideo, { keepQueue: true });
+          else if (currentCat === 'bilibili') loadTrending('bilibili');
+        } else {
+          showToast((d && d.error) || 'Cookie Bilibili không hợp lệ.');
+        }
+      } catch (_) {
+        showToast('Lỗi kết nối khi xác thực Bilibili.');
+      } finally {
+        btnBiliSaveCookie.disabled = false;
+        btnBiliSaveCookie.textContent = '✓ Kết nối';
+      }
+    });
+  }
+
+  const btnBiliRecheck = $('btnBiliRecheck');
+  if (btnBiliRecheck) {
+    btnBiliRecheck.addEventListener('click', async () => {
+      try {
+        const r = await fetch('/api/bili-auth?action=me', { headers: getBiliFetchHeaders() });
+        const d = await r.json();
+        if (d && d.loggedIn && d.user) {
+          const auth = getBiliAuth();
+          if (auth) saveBiliAuth(auth.cookie, d.user);
+          renderBiliAuthPanel();
+          showToast(`✓ Phiên Bilibili đang hoạt động (${d.user.nickname})`);
+        } else {
+          clearBiliAuth();
+          renderBiliAuthPanel();
+          showToast('Phiên Bilibili đã hết hạn — vui lòng đăng nhập lại.');
+        }
+      } catch (_) {
+        showToast('Không kiểm tra được phiên Bilibili lúc này.');
+      }
+    });
+  }
+
+  const btnBiliLogout = $('btnBiliLogout');
+  if (btnBiliLogout) {
+    btnBiliLogout.addEventListener('click', () => {
+      clearBiliAuth();
+      renderBiliAuthPanel();
+      showToast('Đã đăng xuất tài khoản Bilibili.');
+      if (currentCat === 'bilibili') loadTrending('bilibili');
+    });
+  }
 
   $('btnLoginAcct').addEventListener('click', () => {
     const name = (inpAcctName.value || '').trim();
@@ -2015,6 +2230,7 @@
     const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
     if (e.key === 'Escape') {
+      stopBiliQrPoll();
       accountModal.classList.remove('open');
       playlistModal.classList.remove('open');
       importPlModal.classList.remove('open');

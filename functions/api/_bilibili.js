@@ -70,7 +70,32 @@ function digitsField(obj, keys) {
   return s && /^\d+$/.test(s) ? s : '';
 }
 
-async function biliGet(path, params = {}) {
+export function normalizeBiliCookie(raw) {
+  const s = String(raw || '').replace(/[\r\n]+/g, ' ').trim();
+  if (!s) return '';
+  // Nếu người dùng chỉ dán trực tiếp giá trị SESSDATA (không có dấu '=')
+  if (!s.includes('=')) {
+    if (s.length < 12) return '';
+    return `SESSDATA=${s}`;
+  }
+  const allowed = new Set(['SESSDATA', 'DedeUserID', 'DedeUserID__ckMd5', 'bili_jct', 'sid', 'bstar-web-lang']);
+  const kept = [];
+  let hasSess = false;
+  for (const part of s.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    if (!k || !v) continue;
+    if (allowed.has(k)) {
+      kept.push(`${k}=${v}`);
+      if (k === 'SESSDATA') hasSess = true;
+    }
+  }
+  return hasSess ? kept.join('; ') : '';
+}
+
+async function biliGet(path, params = {}, cookie = '') {
   const u = new URL(BILI_API + path);
   u.searchParams.set('s_locale', 'vi_VN');
   u.searchParams.set('platform', 'web');
@@ -79,20 +104,41 @@ async function biliGet(path, params = {}) {
       u.searchParams.set(k, String(v));
     }
   }
-  const resp = await fetch(u.toString(), {
-    headers: {
-      'User-Agent': BILI_UA,
-      'Accept': 'application/json',
-      'Referer': BILI_REFERER,
-      'Origin': BILI_ORIGIN
-    }
-  });
+  const headers = {
+    'User-Agent': BILI_UA,
+    'Accept': 'application/json',
+    'Referer': BILI_REFERER,
+    'Origin': BILI_ORIGIN
+  };
+  const cleanCookie = normalizeBiliCookie(cookie);
+  if (cleanCookie) headers.Cookie = cleanCookie;
+
+  const resp = await fetch(u.toString(), { headers });
   if (!resp.ok) return null;
   const raw = (await resp.text()).replace(/^\uFEFF/, '').trim();
   if (!raw) return null;
   const obj = JSON.parse(raw);
   if (obj && typeof obj.code === 'number' && obj.code !== 0) return null;
   return obj;
+}
+
+export async function fetchBiliUser(cookie) {
+  const cleanCookie = normalizeBiliCookie(cookie);
+  if (!cleanCookie) return null;
+  const obj = await biliGet('/web/v2/user', {}, cleanCookie).catch(() => null);
+  const d = obj?.data;
+  if (!d || !d.is_login) return null;
+  const vip = d.vip_info || {};
+  const isVip = Number(vip.status || 0) === 1 || Number(vip.type || 0) > 0;
+  return {
+    isLogin: true,
+    mid: String(d.mid || ''),
+    nickname: cleanHtml(d.nickname || d.uname || 'Thành viên Bilibili'),
+    avatar: normalizeImg(d.avatar || d.face || ''),
+    sign: cleanHtml(d.sign || ''),
+    isVip,
+    vipLabel: isVip ? (cleanHtml(vip.label?.text || '') || 'Bilibili Premium / VIP') : 'Thành viên Bilibili'
+  };
 }
 
 function mapBiliItem(n) {
@@ -183,20 +229,20 @@ function pickKeywords(nonce, count) {
   return arr.slice(0, Math.min(count, arr.length));
 }
 
-export async function biliSearch(keyword, limit = 28) {
+export async function biliSearch(keyword, limit = 28, cookie = '') {
   const clean = String(keyword || '').trim();
   if (!clean) return [];
-  let obj = await biliGet('/web/v2/search_v2', { keyword: clean, pn: 1, ps: limit });
-  if (!obj) obj = await biliGet('/web/v2/search_result', { keyword: clean, pn: 1, ps: limit });
+  let obj = await biliGet('/web/v2/search_v2', { keyword: clean, pn: 1, ps: limit }, cookie);
+  if (!obj) obj = await biliGet('/web/v2/search_result', { keyword: clean, pn: 1, ps: limit }, cookie);
   if (!obj) return [];
   return collectBiliItems(obj.data || obj, limit);
 }
 
-export async function biliHome(nonce = '', excludeSet = new Set(), limit = 28) {
+export async function biliHome(nonce = '', excludeSet = new Set(), limit = 28, cookie = '') {
   const kws = pickKeywords(nonce, 3);
   const lists = await Promise.all([
-    biliGet('/web/v2/home/timeline').then((o) => (o ? collectBiliItems(o.data || o, 18) : [])).catch(() => []),
-    ...kws.map((kw) => biliSearch(kw, 12).catch(() => []))
+    biliGet('/web/v2/home/timeline', {}, cookie).then((o) => (o ? collectBiliItems(o.data || o, 18) : [])).catch(() => []),
+    ...kws.map((kw) => biliSearch(kw, 12, cookie).catch(() => []))
   ]);
 
   const out = [];
@@ -228,9 +274,9 @@ function parseBiliHeight(desc, quality) {
   return 240;
 }
 
-async function resolveSeasonEpisodes(seasonId) {
-  const obj = await biliGet('/web/v2/ogv/play/episodes', { season_id: seasonId })
-    || await biliGet('/web/v2/ogv/view/app/season', { season_id: seasonId });
+async function resolveSeasonEpisodes(seasonId, cookie = '') {
+  const obj = await biliGet('/web/v2/ogv/play/episodes', { season_id: seasonId }, cookie)
+    || await biliGet('/web/v2/ogv/view/app/season', { season_id: seasonId }, cookie);
   if (!obj) return [];
 
   const eps = [];
@@ -269,8 +315,9 @@ async function resolveSeasonEpisodes(seasonId) {
   return eps;
 }
 
-export async function fetchBiliVideo(biliId) {
-  const params = { qn: '80', type: '0', device: 'wap', tf: '0' };
+export async function fetchBiliVideo(biliId, cookie = '') {
+  const cleanCookie = normalizeBiliCookie(cookie);
+  const params = { qn: cleanCookie ? '112' : '80', type: '0', device: 'wap', tf: '0' };
   let episodes = [];
   let resolvedTitle = '';
   let resolvedAuthor = 'Bilibili';
@@ -281,7 +328,7 @@ export async function fetchBiliVideo(biliId) {
     const aid = biliId.slice('bili_v_'.length);
     params.aid = aid;
     // Lấy metadata UGC song song nếu có
-    const detail = await biliGet('/web/v2/ugc/detail', { aid }).catch(() => null);
+    const detail = await biliGet('/web/v2/ugc/detail', { aid }, cleanCookie).catch(() => null);
     const d = detail?.data || {};
     if (d.title) resolvedTitle = cleanHtml(d.title);
     if (d.author?.name || d.author_name) resolvedAuthor = cleanHtml(d.author?.name || d.author_name);
@@ -292,7 +339,7 @@ export async function fetchBiliVideo(biliId) {
     const seasonId = parts[0] || '';
     let epId = parts[1] || '';
     if (seasonId) {
-      episodes = await resolveSeasonEpisodes(seasonId).catch(() => []);
+      episodes = await resolveSeasonEpisodes(seasonId, cleanCookie).catch(() => []);
       if (!epId && episodes.length) {
         epId = episodes[0].epId;
         resolvedTitle = episodes[0].title;
@@ -308,7 +355,7 @@ export async function fetchBiliVideo(biliId) {
     if (!epId) {
       return {
         ok: false,
-        error: 'Không tìm thấy tập phát miễn phí cho phim Bilibili này (có thể cần VIP hoặc khóa vùng).'
+        error: 'Không tìm thấy tập phát miễn phí cho phim Bilibili này (hãy đăng nhập Bilibili trong mục Tài khoản để mở thêm tập).'
       };
     }
     params.ep_id = epId;
@@ -317,8 +364,8 @@ export async function fetchBiliVideo(biliId) {
   }
 
   const [puObj, related] = await Promise.all([
-    biliGet('/web/playurl', params).catch(() => null),
-    biliHome(biliId, new Set([biliId]), 16).catch(() => [])
+    biliGet('/web/playurl', params, cleanCookie).catch(() => null),
+    biliHome(biliId, new Set([biliId]), 16, cleanCookie).catch(() => [])
   ]);
 
   const playurl = puObj?.data?.playurl;

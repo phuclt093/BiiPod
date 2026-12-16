@@ -23,9 +23,10 @@ export async function onRequestGet(context) {
 
     const biliId = extractBiliId(rawId);
     if (biliId) {
-      const biliRes = await fetchBiliVideo(biliId);
+      const biliCookie = context.request.headers.get('X-Bili-Cookie') || '';
+      const biliRes = await fetchBiliVideo(biliId, biliCookie);
       if (!biliRes.ok) return jsonResponse(biliRes, 404, 0);
-      return jsonResponse(biliRes, 200, 60);
+      return jsonResponse(biliRes, 200, biliCookie ? 0 : 60);
     }
 
     const id = extractVideoId(rawId);

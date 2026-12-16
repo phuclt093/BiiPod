@@ -139,12 +139,13 @@ export async function onRequestGet(context) {
     );
 
     if (cat === 'bilibili') {
-      const items = await biliHome(nonce, excludeSet, 28);
+      const biliCookie = context.request.headers.get('X-Bili-Cookie') || '';
+      const items = await biliHome(nonce, excludeSet, 28, biliCookie);
       return jsonResponse({
         ok: true,
         category: 'bilibili',
         source: 'bilibili',
-        personalized: false,
+        personalized: Boolean(biliCookie),
         nonce,
         items
       }, 200, 0);

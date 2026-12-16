@@ -52,13 +52,14 @@ export async function onRequestGet(context) {
     }
 
     if (provider === 'bilibili') {
-      const items = await biliSearch(q, 28);
+      const biliCookie = context.request.headers.get('X-Bili-Cookie') || '';
+      const items = await biliSearch(q, 28, biliCookie);
       return jsonResponse({
         ok: true,
         provider: 'bilibili',
         query: q,
         items
-      }, 200, 90);
+      }, 200, biliCookie ? 0 : 90);
     }
 
     const upload = (url.searchParams.get('upload') || '').trim().toLowerCase();
