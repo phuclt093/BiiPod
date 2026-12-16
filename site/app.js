@@ -1470,6 +1470,31 @@
   }
 
   /* ==================== EVENT BINDINGS ==================== */
+  function goHomeSmooth(e) {
+    if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button === 1)) return;
+    if (e) e.preventDefault();
+    searchInput.value = '';
+    lastSearchQuery = '';
+    searchFilters = { upload: '', type: '', duration: '', sort: '' };
+    currentCat = 'all';
+    document.querySelectorAll('#catChips .chip').forEach((c) => {
+      c.classList.toggle('active', c.getAttribute('data-cat') === 'all');
+    });
+    showLibrary('home');
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('c');
+      u.searchParams.delete('q');
+      if (!currentVideo) u.searchParams.delete('v');
+      window.history.replaceState({}, '', u.toString());
+    } catch (_) {}
+  }
+
+  const brandHome = $('brandHome');
+  if (brandHome) brandHome.addEventListener('click', goHomeSmooth);
+  const ecoHome = document.querySelector('.eco-bar a.on');
+  if (ecoHome) ecoHome.addEventListener('click', goHomeSmooth);
+
   searchForm.addEventListener('submit', (e) => { e.preventDefault(); runSearch(searchInput.value); });
   searchInput.addEventListener('focus', showSearchDropdown);
   searchInput.addEventListener('input', showSearchDropdown);
