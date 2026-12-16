@@ -819,12 +819,12 @@
         }
       }
       queue.index = nextIdx;
-      openVideo(queue.items[nextIdx], { keepQueue: true });
+      openVideo(queue.items[nextIdx], { keepQueue: true, preservePip: true });
       renderQueueBox();
       return;
     }
     if (currentRelated.length > 0) {
-      openVideo(currentRelated[0], { keepQueue: false });
+      openVideo(currentRelated[0], { keepQueue: false, preservePip: true });
     }
   }
 
@@ -833,12 +833,12 @@
       let prevIdx = queue.index - 1;
       if (prevIdx < 0) prevIdx = queue.loop ? queue.items.length - 1 : 0;
       queue.index = prevIdx;
-      openVideo(queue.items[prevIdx], { keepQueue: true });
+      openVideo(queue.items[prevIdx], { keepQueue: true, preservePip: true });
       renderQueueBox();
       return;
     }
     const hist = loadLib().history;
-    if (hist.length > 1) openVideo(hist[1], { keepQueue: false });
+    if (hist.length > 1) openVideo(hist[1], { keepQueue: false, preservePip: true });
   }
 
   function renderRelated(items) {
@@ -1087,7 +1087,10 @@
       ? { id, title: `Video ${id}`, author: 'YouTube', thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }
       : Object.assign({}, videoObj);
 
-    if (!isMiniPip) {
+    const keepMini = Boolean(isMiniPip && opts && opts.preservePip);
+    if (!keepMini) {
+      isMiniPip = false;
+      playerDock.classList.remove('miniplayer');
       feedSection.style.display = 'none';
       watchStage.classList.add('open');
       watchStage.classList.remove('mini-mode');
