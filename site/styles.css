@@ -142,7 +142,51 @@ nav.suite a.on { background: rgba(255,59,92,.18); color: #ff7a59; border: 1px so
 }
 .section-bar h2 { margin: 0; font-size: 18px; }
 .section-bar .hint { font-size: 12.5px; color: var(--muted); }
-.section-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.section-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* YouTube-style Search Filter Bar & 4-Column Panel */
+.filter-bar {
+  display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.filter-bar.open { display: flex; }
+.filter-quick { display: flex; gap: 7px; overflow-x: auto; flex: 1; scrollbar-width: none; }
+.filter-quick::-webkit-scrollbar { display: none; }
+.filter-panel {
+  display: none; background: var(--bg-2); border: 1px solid var(--border); border-radius: 14px;
+  padding: 16px 18px; margin-bottom: 16px;
+}
+.filter-panel.open { display: block; }
+.filter-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(130px, 1fr)); gap: 18px;
+}
+.fcol h4 {
+  margin: 0 0 9px; font-size: 11.5px; font-weight: 800; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .5px; padding-bottom: 6px; border-bottom: 1px solid var(--border);
+}
+.fopt {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  background: transparent; border: none; color: #cfd6e8; padding: 6px 8px;
+  border-radius: 8px; font-size: 13px; cursor: pointer; text-align: left;
+}
+.fopt:hover { background: var(--panel); color: #fff; }
+.fopt.active { background: rgba(255,59,92,.18); color: #ff8566; font-weight: 700; }
+.filter-foot {
+  display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
+}
+.player-mode-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: 10px; padding: 8px 12px; background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: 11px; font-size: 12.5px;
+}
+.player-mode-bar select {
+  background: var(--panel); border: 1px solid var(--border); color: #fff;
+  border-radius: 7px; padding: 4px 8px; font-size: 12px;
+}
+.live-badge { background: #dc2626 !important; }
+@media (max-width: 780px) {
+  .filter-grid { grid-template-columns: repeat(2, 1fr); }
+}
 
 /* Video & Playlist Cards */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }

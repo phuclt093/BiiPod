@@ -1,4 +1,10 @@
-import { callInnertube, extractVideoId, extractVideosFromInnertube, jsonResponse } from './_innertube.js';
+import {
+  callInnertube,
+  encodeYoutubeSearchParams,
+  extractVideoId,
+  extractVideosFromInnertube,
+  jsonResponse
+} from './_innertube.js';
 
 export async function onRequestGet(context) {
   try {
@@ -23,9 +29,23 @@ export async function onRequestGet(context) {
       }, 200, 120);
     }
 
-    const data = await callInnertube('search', { query: q });
-    const items = extractVideosFromInnertube(data, 24);
-    return jsonResponse({ ok: true, query: q, items }, 200, 120);
+    const upload = (url.searchParams.get('upload') || '').trim().toLowerCase();
+    const type = (url.searchParams.get('type') || '').trim().toLowerCase();
+    const duration = (url.searchParams.get('duration') || '').trim().toLowerCase();
+    const sort = (url.searchParams.get('sort') || '').trim().toLowerCase();
+
+    const sp = encodeYoutubeSearchParams({ upload, type, duration, sort });
+    const payload = { query: q };
+    if (sp) payload.params = sp;
+
+    const data = await callInnertube('search', payload);
+    const items = extractVideosFromInnertube(data, 28);
+    return jsonResponse({
+      ok: true,
+      query: q,
+      filters: { upload, type, duration, sort, sp },
+      items
+    }, 200, 90);
   } catch (err) {
     return jsonResponse({ ok: false, error: String(err?.message || err), items: [] }, 502, 0);
   }

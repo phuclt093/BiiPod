@@ -1,4 +1,10 @@
-import { callInnertube, extractVideoId, extractVideosFromInnertube, jsonResponse } from './_innertube.js';
+import {
+  callInnertube,
+  extractVideoId,
+  extractVideosFromInnertube,
+  fetchPlayerStreams,
+  jsonResponse
+} from './_innertube.js';
 
 function textOf(node) {
   if (!node) return '';
@@ -15,7 +21,11 @@ export async function onRequestGet(context) {
     const id = extractVideoId(url.searchParams.get('id') || '');
     if (!id) return jsonResponse({ ok: false, error: 'Mã video không hợp lệ.' }, 400, 0);
 
-    const nextData = await callInnertube('next', { videoId: id });
+    const [nextData, streamInfo] = await Promise.all([
+      callInnertube('next', { videoId: id }),
+      fetchPlayerStreams(id)
+    ]);
+
     let title = '';
     let author = '';
     let channelId = '';
@@ -63,10 +73,12 @@ export async function onRequestGet(context) {
         views,
         published,
         description: (description || '').slice(0, 2500),
+        playableInEmbed: streamInfo.playableInEmbed,
         thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
       },
+      streams: streamInfo,
       related
-    }, 200, 180);
+    }, 200, 60);
   } catch (err) {
     return jsonResponse({ ok: false, error: String(err?.message || err) }, 502, 0);
   }

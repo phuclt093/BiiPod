@@ -1,4 +1,4 @@
-const CACHE_NAME = 'biipod-shell-v2';
+const CACHE_NAME = 'biipod-shell-v3';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/icon.svg', '/download.html'];
 
 self.addEventListener('install', (e) => {

@@ -65,11 +65,22 @@
 
   const toastEl = $('toast');
   const btnInstallPwa = $('btnInstallPwa');
+  const filterBar = $('filterBar');
+  const filterPanel = $('filterPanel');
+  const btnToggleFilterPanel = $('btnToggleFilterPanel');
+  const playerModeStatus = $('playerModeStatus');
+  const selQuality = $('selQuality');
+  const btnSwitchSource = $('btnSwitchSource');
 
   let currentVideo = null;
+  let currentStreams = null;
+  let currentPlayerMode = 'embed'; // 'embed' | 'direct' | 'server'
+  let directSyncCleanup = null;
   let currentRelated = [];
   let currentCat = 'all';
   let currentNav = 'home';
+  let lastSearchQuery = '';
+  let searchFilters = { upload: '', type: '', duration: '', sort: '' };
   let activePlaylistViewId = null;
   let isMiniPip = false;
   let toastTimer = null;
@@ -275,7 +286,9 @@
       card.innerHTML = `
         <div class="thumb-wrap">
           <img loading="lazy" src="${v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`}" alt="" />
-          ${v.duration ? `<span class="dur-badge">${escapeHtml(v.duration)}</span>` : ''}
+          ${v.isPlaylist
+            ? `<div class="pl-overlay"><span>${escapeHtml(v.videoCount || '📑')}</span><small style="font-size:11px;font-weight:600;">Playlist</small></div>`
+            : (v.duration ? `<span class="dur-badge${v.isLive ? ' live-badge' : ''}">${escapeHtml(v.duration)}</span>` : '')}
         </div>
         <div class="vbody">
           <div class="vtitle">${escapeHtml(v.title)}</div>
@@ -301,6 +314,10 @@
         card.querySelector('.vbody').appendChild(foot);
       }
       card.addEventListener('click', () => {
+        if (v.isPlaylist) {
+          importYoutubePlaylist(v.id, v.title);
+          return;
+        }
         if (opts && opts.playQueueName) {
           startQueue(opts.playQueueName, items, i);
         } else {
@@ -598,9 +615,18 @@
     }
   }
 
+  function cleanupDirectSync() {
+    if (directSyncCleanup) {
+      try { directSyncCleanup(); } catch (_) {}
+      directSyncCleanup = null;
+    }
+  }
+
   function closeWatchStage() {
+    cleanupDirectSync();
     isMiniPip = false;
     currentVideo = null;
+    currentStreams = null;
     playerDock.classList.remove('miniplayer');
     watchStage.classList.remove('open', 'mini-mode');
     playerFrame.innerHTML = '';
@@ -613,7 +639,133 @@
     } catch (_) {}
   }
 
-  // Lắng nghe YouTube IFrame API postMessage để tự chuyển bài khi kết thúc video!
+  function updatePlayerModeUi(labelHtml, showQualities) {
+    if (playerModeStatus) playerModeStatus.innerHTML = labelHtml;
+    if (selQuality) selQuality.style.display = showQualities ? 'inline-block' : 'none';
+    if (btnSwitchSource) {
+      btnSwitchSource.textContent = currentPlayerMode === 'direct'
+        ? '▶ Đổi sang Trình nhúng'
+        : '⚡ Luồng trực tiếp (Vượt chặn / 0 QC)';
+    }
+  }
+
+  function mountEmbedPlayer(id, title) {
+    cleanupDirectSync();
+    currentPlayerMode = 'embed';
+    const originParam = encodeURIComponent(window.location.origin);
+    playerFrame.innerHTML = `<iframe id="ytPlayerIframe"
+      src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&enablejsapi=1&origin=${originParam}"
+      title="${escapeHtml(title)}"
+      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+      allowfullscreen></iframe>`;
+    const ifr = $('ytPlayerIframe');
+    if (ifr) {
+      ifr.addEventListener('load', () => {
+        try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*'); } catch (_) {}
+      });
+    }
+    updatePlayerModeUi('Nguồn phát: <strong style="color:#fff;">YouTube Sạch</strong>', false);
+  }
+
+  function mountDirectHtml5Player(streams, preferredHeight, resumeAtSec) {
+    cleanupDirectSync();
+    if (!streams || !streams.ok) return false;
+
+    const videos = streams.videos || [];
+    const muxed = streams.muxed || [];
+    const audioUrl = streams.audio || '';
+
+    // Ưu tiên adaptive H.264 + audio (có đủ 1080p/720p/480p), fallback muxed MP4
+    if (videos.length && audioUrl) {
+      let picked = videos.find((x) => x.height === preferredHeight)
+        || videos.find((x) => x.height === 720)
+        || videos[0];
+
+      if (selQuality) {
+        selQuality.innerHTML = '';
+        for (const vf of videos) {
+          const opt = document.createElement('option');
+          opt.value = String(vf.height);
+          opt.textContent = vf.quality || `${vf.height}p`;
+          if (vf.height === picked.height) opt.selected = true;
+          selQuality.appendChild(opt);
+        }
+      }
+
+      currentPlayerMode = 'direct';
+      playerFrame.innerHTML = `
+        <video id="biiDirectVideo" controls autoplay playsinline src="${picked.url}"></video>
+        <audio id="biiDirectAudio" preload="auto" src="${audioUrl}"></audio>
+      `;
+      const vEl = $('biiDirectVideo');
+      const aEl = $('biiDirectAudio');
+      if (!vEl || !aEl) return false;
+
+      if (resumeAtSec && resumeAtSec > 1) {
+        vEl.addEventListener('loadedmetadata', () => {
+          try { vEl.currentTime = resumeAtSec; aEl.currentTime = resumeAtSec; } catch (_) {}
+        }, { once: true });
+      }
+
+      const syncAudio = () => {
+        if (!vEl || !aEl) return;
+        aEl.muted = vEl.muted;
+        aEl.volume = vEl.volume;
+        aEl.playbackRate = vEl.playbackRate;
+        if (Math.abs((aEl.currentTime || 0) - (vEl.currentTime || 0)) > 0.2) {
+          try { aEl.currentTime = vEl.currentTime; } catch (_) {}
+        }
+      };
+
+      vEl.addEventListener('play', () => { syncAudio(); aEl.play().catch(() => {}); });
+      vEl.addEventListener('pause', () => { aEl.pause(); });
+      vEl.addEventListener('waiting', () => { aEl.pause(); });
+      vEl.addEventListener('playing', () => { syncAudio(); aEl.play().catch(() => {}); });
+      vEl.addEventListener('seeking', syncAudio);
+      vEl.addEventListener('seeked', () => { syncAudio(); if (!vEl.paused) aEl.play().catch(() => {}); });
+      vEl.addEventListener('ratechange', syncAudio);
+      vEl.addEventListener('volumechange', syncAudio);
+      vEl.addEventListener('ended', () => {
+        aEl.pause();
+        if (queue.items.length > 0 || (chkAutoplay && chkAutoplay.checked)) playNextVideo();
+      });
+
+      const driftIv = setInterval(() => {
+        if (vEl.paused || vEl.seeking) return;
+        if (Math.abs((aEl.currentTime || 0) - (vEl.currentTime || 0)) > 0.22) {
+          try { aEl.currentTime = vEl.currentTime; } catch (_) {}
+        }
+        if (aEl.paused && !vEl.paused) aEl.play().catch(() => {});
+      }, 350);
+
+      directSyncCleanup = () => {
+        clearInterval(driftIv);
+        try { vEl.pause(); aEl.pause(); } catch (_) {}
+      };
+
+      updatePlayerModeUi(`Nguồn phát: <strong style="color:#6ee7b7;">⚡ Trực tiếp HTML5 (${escapeHtml(picked.quality)}) · Không quảng cáo</strong>`, true);
+      return true;
+    }
+
+    if (muxed.length) {
+      currentPlayerMode = 'direct';
+      playerFrame.innerHTML = `<video id="biiDirectVideo" controls autoplay playsinline src="${muxed[0].url}"></video>`;
+      const vEl = $('biiDirectVideo');
+      if (vEl) {
+        if (resumeAtSec && resumeAtSec > 1) {
+          vEl.addEventListener('loadedmetadata', () => { try { vEl.currentTime = resumeAtSec; } catch (_) {} }, { once: true });
+        }
+        vEl.addEventListener('ended', () => {
+          if (queue.items.length > 0 || (chkAutoplay && chkAutoplay.checked)) playNextVideo();
+        });
+      }
+      updatePlayerModeUi(`Nguồn phát: <strong style="color:#6ee7b7;">⚡ Trực tiếp MP4 (${escapeHtml(muxed[0].quality)}) · Không quảng cáo</strong>`, false);
+      return true;
+    }
+    return false;
+  }
+
+  // Lắng nghe YouTube IFrame API: tự chuyển bài khi kết thúc (state=0) & tự vượt lỗi chặn embed (error=101/150)!
   window.addEventListener('message', (ev) => {
     if (!ev.origin || (!ev.origin.includes('youtube-nocookie.com') && !ev.origin.includes('youtube.com'))) return;
     try {
@@ -623,12 +775,22 @@
           playNextVideo();
         }
       }
+      if (data && data.event === 'onError' && (data.info === 101 || data.info === 150)) {
+        if (currentStreams && currentStreams.ok && currentPlayerMode === 'embed') {
+          if (mountDirectHtml5Player(currentStreams, 720, 0)) {
+            showToast('⚡ Chủ kênh tắt nhúng — BiiPod đã tự chuyển sang luồng phát trực tiếp!');
+          }
+        }
+      }
     } catch (_) {}
   });
 
   async function openVideo(videoObj, opts) {
     const id = typeof videoObj === 'string' ? videoObj : videoObj.id;
     if (!id) return;
+
+    cleanupDirectSync();
+    currentStreams = null;
 
     if (!opts || !opts.keepQueue) {
       queue = { name: '', items: [], index: -1, shuffle: false, loop: false };
@@ -650,6 +812,7 @@
 
     const customSrv = (localStorage.getItem(LS_SERVER) || '').trim().replace(/\/+$/, '');
     if (customSrv) {
+      currentPlayerMode = 'server';
       playerFrame.innerHTML = `<video controls autoplay playsinline src="${customSrv}/api/stream/${encodeURIComponent(id)}"></video>`;
       const vEl = playerFrame.querySelector('video');
       if (vEl) {
@@ -657,21 +820,9 @@
           if (queue.items.length > 0 || (chkAutoplay && chkAutoplay.checked)) playNextVideo();
         });
       }
+      updatePlayerModeUi('Nguồn phát: <strong style="color:#67e8f9;">Server riêng</strong>', false);
     } else {
-      const originParam = encodeURIComponent(window.location.origin);
-      playerFrame.innerHTML = `<iframe id="ytPlayerIframe"
-        src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&enablejsapi=1&origin=${originParam}"
-        title="${escapeHtml(currentVideo.title)}"
-        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-        allowfullscreen></iframe>`;
-      const ifr = $('ytPlayerIframe');
-      if (ifr) {
-        ifr.addEventListener('load', () => {
-          try {
-            ifr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*');
-          } catch (_) {}
-        });
-      }
+      mountEmbedPlayer(id, currentVideo.title);
     }
 
     watchTitle.textContent = currentVideo.title || 'Đang tải…';
@@ -696,7 +847,9 @@
     try {
       const r = await fetch(`/api/video?id=${encodeURIComponent(id)}`);
       const data = await r.json();
+      if (!currentVideo || currentVideo.id !== id) return;
       if (data && data.ok) {
+        currentStreams = data.streams || null;
         if (data.video) {
           currentVideo = Object.assign(currentVideo, data.video);
           watchTitle.textContent = currentVideo.title;
@@ -714,6 +867,13 @@
           curLib.history = [currentVideo, ...curLib.history.filter((x) => x.id !== currentVideo.id)].slice(0, 100);
           saveLib(curLib);
           syncWatchButtons();
+
+          // Tự động vượt lỗi "Playback on other websites has been disabled by the video owner"
+          if (!customSrv && data.video.playableInEmbed === false && currentStreams && currentStreams.ok) {
+            if (mountDirectHtml5Player(currentStreams, 720, 0)) {
+              showToast('⚡ Video tắt nhúng — BiiPod đã tự chuyển sang luồng trực tiếp HTML5!');
+            }
+          }
         }
         renderRelated(data.related || []);
       } else {
@@ -724,9 +884,41 @@
     }
   }
 
-  /* ==================== FEED / SEARCH / NAVIGATION ==================== */
+  /* ==================== FEED / SEARCH + BỘ LỌC YOUTUBE ==================== */
+  function countActiveFilters() {
+    return Object.values(searchFilters).filter(Boolean).length;
+  }
+
+  function syncFilterUi() {
+    const cnt = countActiveFilters();
+    if (btnToggleFilterPanel) {
+      btnToggleFilterPanel.textContent = cnt > 0 ? `🎚 Bộ lọc (${cnt})` : '🎚 Bộ lọc';
+      btnToggleFilterPanel.classList.toggle('on', cnt > 0);
+    }
+    document.querySelectorAll('.fopt[data-fgroup]').forEach((btn) => {
+      const g = btn.getAttribute('data-fgroup');
+      const v = btn.getAttribute('data-fval') || '';
+      btn.classList.toggle('active', (searchFilters[g] || '') === v);
+    });
+    document.querySelectorAll('#filterQuick .chip').forEach((ch) => {
+      const spec = ch.getAttribute('data-qfilter');
+      if (spec === 'reset') {
+        ch.classList.toggle('active', cnt === 0);
+      } else {
+        const [g, v] = spec.split(':');
+        ch.classList.toggle('active', searchFilters[g] === v);
+      }
+    });
+  }
+
+  function hideSearchFilters() {
+    if (filterBar) filterBar.classList.remove('open');
+    if (filterPanel) filterPanel.classList.remove('open');
+  }
+
   async function loadTrending(cat) {
     currentCat = cat || 'all';
+    hideSearchFilters();
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     catChips.style.display = 'flex';
     feedActions.innerHTML = '';
@@ -752,7 +944,7 @@
     }
   }
 
-  async function runSearch(query) {
+  async function runSearch(query, keepFilters = false) {
     const q = (query || '').trim();
     if (!q) return;
     searchDrop.classList.remove('open');
@@ -768,21 +960,35 @@
       return;
     }
 
+    if (!keepFilters && q !== lastSearchQuery) {
+      searchFilters = { upload: '', type: '', duration: '', sort: '' };
+    }
+    lastSearchQuery = q;
     recordSearch(q);
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     catChips.style.display = 'none';
     feedActions.innerHTML = '';
+    if (filterBar) filterBar.classList.add('open');
+    syncFilterUi();
+
+    const activeCnt = countActiveFilters();
     feedHeading.textContent = `Kết quả tìm kiếm: “${q}”`;
-    feedHint.textContent = 'Bấm vào video để phát ngay';
+    feedHint.textContent = activeCnt > 0 ? `Đang áp dụng ${activeCnt} bộ lọc YouTube` : 'Dùng thanh bộ lọc bên dưới giống YouTube (Mới nhất, Hôm nay, Trực tiếp, >20 phút…)';
     videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tìm kiếm…</div>';
     try {
-      const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+      const qs = new URLSearchParams({ q });
+      if (searchFilters.upload) qs.set('upload', searchFilters.upload);
+      if (searchFilters.type) qs.set('type', searchFilters.type);
+      if (searchFilters.duration) qs.set('duration', searchFilters.duration);
+      if (searchFilters.sort) qs.set('sort', searchFilters.sort);
+
+      const r = await fetch(`/api/search?${qs.toString()}`);
       const d = await r.json();
       if (d && d.directVideoId) {
         openVideo(d.directVideoId, { keepQueue: false });
         return;
       }
-      renderGrid((d && d.items) || [], `Không tìm thấy video nào cho “${escapeHtml(q)}”.`);
+      renderGrid((d && d.items) || [], `Không tìm thấy kết quả nào cho “${escapeHtml(q)}” với bộ lọc hiện tại.`);
     } catch (_) {
       renderGrid([], 'Lỗi tìm kiếm — vui lòng thử lại sau giây lát.');
     }
@@ -791,6 +997,7 @@
   function showLibrary(nav) {
     currentNav = nav;
     activePlaylistViewId = null;
+    hideSearchFilters();
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     document.querySelectorAll('.side-btn[data-nav]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-nav') === nav);
@@ -985,6 +1192,83 @@
   $('miniPrev').addEventListener('click', playPrevVideo);
   $('miniNext').addEventListener('click', playNextVideo);
   btnTheater.addEventListener('click', () => watchStage.classList.toggle('theater'));
+
+  if (btnSwitchSource) {
+    btnSwitchSource.addEventListener('click', () => {
+      if (!currentVideo) return;
+      if (currentPlayerMode === 'direct') {
+        mountEmbedPlayer(currentVideo.id, currentVideo.title);
+        showToast('▶ Đã chuyển sang Trình nhúng YouTube Sạch');
+      } else if (currentStreams && currentStreams.ok) {
+        if (mountDirectHtml5Player(currentStreams, 720, 0)) {
+          showToast('⚡ Đã chuyển sang Luồng trực tiếp HTML5 (Không quảng cáo)');
+        } else {
+          showToast('Video này chưa có luồng trực tiếp phù hợp.');
+        }
+      } else {
+        showToast('Đang tải luồng trực tiếp, vui lòng thử lại sau giây lát…');
+      }
+    });
+  }
+
+  if (selQuality) {
+    selQuality.addEventListener('change', () => {
+      if (!currentStreams || !currentStreams.ok) return;
+      const vEl = $('biiDirectVideo');
+      const resumeAt = vEl ? (vEl.currentTime || 0) : 0;
+      const targetH = Number(selQuality.value) || 720;
+      if (mountDirectHtml5Player(currentStreams, targetH, resumeAt)) {
+        showToast(`✓ Đã chuyển chất lượng sang ${targetH}p`);
+      }
+    });
+  }
+
+  if (btnToggleFilterPanel) {
+    btnToggleFilterPanel.addEventListener('click', () => {
+      if (filterPanel) filterPanel.classList.toggle('open');
+    });
+  }
+
+  document.querySelectorAll('#filterQuick .chip').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      const spec = chip.getAttribute('data-qfilter') || '';
+      if (spec === 'reset') {
+        searchFilters = { upload: '', type: '', duration: '', sort: '' };
+      } else {
+        const [g, v] = spec.split(':');
+        if (g) searchFilters[g] = (searchFilters[g] === v) ? '' : v;
+      }
+      syncFilterUi();
+      if (lastSearchQuery) runSearch(lastSearchQuery, true);
+    });
+  });
+
+  document.querySelectorAll('.fopt[data-fgroup]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const g = btn.getAttribute('data-fgroup');
+      const v = btn.getAttribute('data-fval') || '';
+      if (!g) return;
+      searchFilters[g] = v;
+      syncFilterUi();
+      if (lastSearchQuery) runSearch(lastSearchQuery, true);
+    });
+  });
+
+  const btnResetFilters = $('btnResetFilters');
+  if (btnResetFilters) {
+    btnResetFilters.addEventListener('click', () => {
+      searchFilters = { upload: '', type: '', duration: '', sort: '' };
+      syncFilterUi();
+      if (lastSearchQuery) runSearch(lastSearchQuery, true);
+    });
+  }
+
+  const btnCloseFilterPanel = $('btnCloseFilterPanel');
+  if (btnCloseFilterPanel) {
+    btnCloseFilterPanel.addEventListener('click', () => {
+      if (filterPanel) filterPanel.classList.remove('open');
+    });
+  }
 
   $('qPrev').addEventListener('click', playPrevVideo);
   $('qNext').addEventListener('click', playNextVideo);
@@ -1193,6 +1477,7 @@
       playlistModal.classList.remove('open');
       importPlModal.classList.remove('open');
       searchDrop.classList.remove('open');
+      if (filterPanel) filterPanel.classList.remove('open');
       return;
     }
     if (typing) return;

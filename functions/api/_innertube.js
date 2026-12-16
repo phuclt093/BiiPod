@@ -1,4 +1,4 @@
-/* BiiPod Innertube Helper cho Cloudflare Pages Functions (0đ server, không cần API key) */
+/* BiiPod Innertube Helper — Search Filters (Protobuf sp), Player Streams (IOS/ANDROID), Playlist & Related */
 
 export const YT_CONTEXT = {
   client: {
@@ -48,6 +48,40 @@ export function extractPlaylistId(raw) {
   return '';
 }
 
+/**
+ * Mã hóa chuẩn tham số bộ lọc tìm kiếm YouTube (Protobuf `sp`) hỗ trợ kết hợp nhiều bộ lọc cùng lúc.
+ */
+export function encodeYoutubeSearchParams({ upload = '', type = '', duration = '', sort = '' } = {}) {
+  const sortMap = { rating: 1, date: 2, views: 3 };
+  const uploadMap = { hour: 1, today: 2, week: 3, month: 4, year: 5 };
+  const typeMap = { video: 1, channel: 2, playlist: 3, movie: 4 };
+  const durMap = { short: 1, long: 2, medium: 3 };
+
+  const bytes = [];
+  if (sortMap[sort]) {
+    bytes.push(0x08, sortMap[sort]);
+  }
+
+  const sub = [];
+  if (uploadMap[upload]) sub.push(0x08, uploadMap[upload]);
+  if (type === 'live') {
+    sub.push(0x10, 1); // type=video
+    sub.push(0x40, 1); // feature=live
+  } else if (typeMap[type]) {
+    sub.push(0x10, typeMap[type]);
+  }
+  if (durMap[duration]) sub.push(0x18, durMap[duration]);
+
+  if (sub.length > 0) {
+    bytes.push(0x12, sub.length, ...sub);
+  }
+  if (!bytes.length) return '';
+
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
 function textOf(node) {
   if (!node) return '';
   if (typeof node === 'string') return node;
@@ -62,7 +96,8 @@ export function extractVideosFromInnertube(root, limit = 24) {
   const seen = new Set();
 
   function pushItem(item) {
-    if (!item || !item.id || item.id.length !== 11 || !item.title || seen.has(item.id)) return;
+    if (!item || !item.id || !item.title || seen.has(item.id)) return;
+    if (!item.isPlaylist && item.id.length !== 11) return;
     seen.add(item.id);
     out.push({
       id: item.id,
@@ -71,12 +106,29 @@ export function extractVideosFromInnertube(root, limit = 24) {
       duration: (item.duration || '').trim(),
       views: (item.views || '').trim(),
       published: (item.published || '').trim(),
-      thumb: `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`
+      isLive: !!item.isLive,
+      isPlaylist: !!item.isPlaylist,
+      videoCount: item.videoCount || '',
+      thumb: item.thumb || `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`
     });
   }
 
   (function walk(o) {
     if (!o || typeof o !== 'object' || out.length >= limit) return;
+
+    if (o.playlistRenderer && o.playlistRenderer.playlistId) {
+      const p = o.playlistRenderer;
+      const thumb = p.thumbnails?.[0]?.thumbnails?.[0]?.url || '';
+      pushItem({
+        id: p.playlistId,
+        title: textOf(p.title),
+        author: textOf(p.shortBylineText) || textOf(p.longBylineText),
+        isPlaylist: true,
+        videoCount: String(p.videoCount || ''),
+        thumb
+      });
+      return;
+    }
 
     if (o.playlistVideoRenderer && o.playlistVideoRenderer.videoId) {
       const v = o.playlistVideoRenderer;
@@ -84,22 +136,23 @@ export function extractVideosFromInnertube(root, limit = 24) {
         id: v.videoId,
         title: textOf(v.title),
         author: textOf(v.shortBylineText),
-        duration: textOf(v.lengthText),
-        views: '',
-        published: ''
+        duration: textOf(v.lengthText)
       });
       return;
     }
 
     if (o.videoRenderer && o.videoRenderer.videoId) {
       const v = o.videoRenderer;
+      const dur = textOf(v.lengthText);
+      const isLive = !dur && JSON.stringify(v.badges || []).includes('LIVE');
       pushItem({
         id: v.videoId,
         title: textOf(v.title),
         author: textOf(v.ownerText) || textOf(v.longBylineText) || textOf(v.shortBylineText),
-        duration: textOf(v.lengthText),
+        duration: isLive ? 'TRỰC TIẾP' : dur,
         views: textOf(v.shortViewCountText) || textOf(v.viewCountText),
-        published: textOf(v.publishedTimeText)
+        published: textOf(v.publishedTimeText),
+        isLive
       });
       return;
     }
@@ -119,16 +172,27 @@ export function extractVideosFromInnertube(root, limit = 24) {
 
     if (o.lockupViewModel && o.lockupViewModel.contentId) {
       const m = o.lockupViewModel;
+      const isPlaylist = m.contentType === 'LOCKUP_CONTENT_TYPE_PLAYLIST'
+        || Boolean(m.contentImage?.collectionThumbnailViewModel);
       const meta = m.metadata?.lockupMetadataViewModel;
       const rows = meta?.metadata?.contentMetadataViewModel?.metadataRows || [];
       const author = rows[0]?.metadataParts?.[0]?.text?.content || '';
-      const views = rows[1]?.metadataParts?.[0]?.text?.content || '';
-      const published = rows[1]?.metadataParts?.[1]?.text?.content || '';
+      const views = isPlaylist ? '' : (rows[1]?.metadataParts?.[0]?.text?.content || '');
+      const published = isPlaylist ? '' : (rows[1]?.metadataParts?.[1]?.text?.content || '');
+      const thumbVm = m.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel
+        || m.contentImage?.thumbnailViewModel;
+      const sources = thumbVm?.image?.sources || [];
+      const thumb = sources.length ? (sources[sources.length - 1]?.url || '') : '';
       let duration = '';
-      const overlays = m.contentImage?.thumbnailViewModel?.overlays || [];
+      let videoCount = '';
+      const overlays = thumbVm?.overlays || [];
       for (const ov of overlays) {
         const badgeTxt = ov?.thumbnailOverlayBadgeViewModel?.thumbnailBadges?.[0]?.thumbnailBadgeViewModel?.text;
-        if (badgeTxt) { duration = badgeTxt; break; }
+        if (badgeTxt) {
+          if (isPlaylist) videoCount = badgeTxt;
+          else duration = badgeTxt;
+          break;
+        }
       }
       pushItem({
         id: m.contentId,
@@ -136,7 +200,10 @@ export function extractVideosFromInnertube(root, limit = 24) {
         author,
         duration,
         views,
-        published
+        published,
+        isPlaylist,
+        videoCount,
+        thumb
       });
       return;
     }
@@ -164,4 +231,91 @@ export async function callInnertube(endpoint, payload) {
   });
   if (!resp.ok) throw new Error(`Innertube HTTP ${resp.status}`);
   return resp.json();
+}
+
+/**
+ * Lấy trực tiếp metadata phát & luồng stream (MP4/M4A/HLS) qua Innertube IOS/ANDROID
+ * để phát được ngay cả khi chủ kênh tắt cho phép nhúng (playableInEmbed = false).
+ */
+export async function fetchPlayerStreams(videoId) {
+  const clients = [
+    {
+      ua: 'com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)',
+      headers: { 'X-YouTube-Client-Name': '5', 'X-YouTube-Client-Version': '20.10.4' },
+      ctx: { client: { clientName: 'IOS', clientVersion: '20.10.4', deviceMake: 'Apple', deviceModel: 'iPhone16,2', osName: 'iPhone', osVersion: '18.3.2.22D82', hl: 'vi', gl: 'VN' } }
+    },
+    {
+      ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip',
+      headers: { 'X-YouTube-Client-Name': '3', 'X-YouTube-Client-Version': '20.10.38' },
+      ctx: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, hl: 'vi', gl: 'VN' } }
+    }
+  ];
+
+  for (const c of clients) {
+    try {
+      const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: Object.assign({ 'Content-Type': 'application/json', 'User-Agent': c.ua }, c.headers),
+        body: JSON.stringify({ context: c.ctx, videoId, contentCheckOk: true, racyCheckOk: true })
+      });
+      if (!r.ok) continue;
+      const d = await r.json();
+      const ps = d.playabilityStatus || {};
+      const sd = d.streamingData || {};
+      const playableInEmbed = ps.playableInEmbed !== false;
+
+      const muxed = (sd.formats || [])
+        .filter((f) => f.url && (f.mimeType || '').includes('video/mp4'))
+        .map((f) => ({
+          itag: f.itag,
+          quality: f.qualityLabel || `${f.height || 360}p`,
+          height: Number(f.height || 0),
+          url: `/api/proxy?u=${encodeURIComponent(f.url)}`
+        }))
+        .sort((a, b) => b.height - a.height);
+
+      const adapts = (sd.adaptiveFormats || []).filter((f) => f.url);
+      // Ưu tiên H.264 (avc1) MP4 để 100% trình duyệt & thiết bị phát mượt giải mã GPU
+      const byHeight = new Map();
+      for (const f of adapts) {
+        const mt = f.mimeType || '';
+        if (!mt.startsWith('video/mp4') || !mt.includes('avc1')) continue;
+        const h = Number(f.height || 0);
+        if (h < 240 || h > 1080) continue;
+        const prev = byHeight.get(h);
+        if (!prev || Number(f.fps || 30) > prev.fps) {
+          byHeight.set(h, {
+            itag: f.itag,
+            quality: f.qualityLabel || `${h}p`,
+            height: h,
+            fps: Number(f.fps || 30),
+            url: `/api/proxy?u=${encodeURIComponent(f.url)}`
+          });
+        }
+      }
+      const videos = Array.from(byHeight.values()).sort((a, b) => b.height - a.height);
+
+      const audios = adapts
+        .filter((f) => (f.mimeType || '').startsWith('audio/mp4'))
+        .sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+      const audio = audios[0] ? `/api/proxy?u=${encodeURIComponent(audios[0].url)}` : '';
+
+      const hls = sd.hlsManifestUrl ? `/api/proxy?u=${encodeURIComponent(sd.hlsManifestUrl)}` : '';
+
+      if (muxed.length || (videos.length && audio) || hls) {
+        return {
+          ok: true,
+          playableInEmbed,
+          muxed,
+          videos,
+          audio,
+          hls
+        };
+      }
+      if (ps.status === 'OK') {
+        return { ok: false, playableInEmbed, muxed: [], videos: [], audio: '', hls: '' };
+      }
+    } catch (_) {}
+  }
+  return { ok: false, playableInEmbed: true, muxed: [], videos: [], audio: '', hls: '' };
 }

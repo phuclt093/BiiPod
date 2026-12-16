@@ -82,6 +82,13 @@
           </div>
 
           <div class="watch-details">
+            <div class="player-mode-bar" id="playerModeBar">
+              <span id="playerModeStatus" style="color:#98a2bc;">Nguồn phát: <strong style="color:#fff;">Tự động</strong></span>
+              <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                <select id="selQuality" style="display:none;" aria-label="Chất lượng video"></select>
+                <button type="button" class="btn sm ghost" id="btnSwitchSource" title="Chuyển giữa Luồng trực tiếp HTML5 (vượt chặn nhúng & không quảng cáo) và Trình nhúng YouTube">⚡ Đổi sang Luồng trực tiếp</button>
+              </div>
+            </div>
             <h1 class="watch-title" id="watchTitle">Đang tải video…</h1>
             <div class="watch-bar">
               <div class="channel-row">
@@ -159,6 +166,60 @@
             <span class="hint" id="feedHint">Phím tắt: / tìm kiếm · I thu nhỏ PiP · T rạp phim</span>
           </div>
           <div class="section-actions" id="feedActions"></div>
+        </div>
+
+        <!-- Bộ lọc tìm kiếm giống YouTube -->
+        <div class="filter-bar" id="filterBar">
+          <div class="filter-quick" id="filterQuick">
+            <button type="button" class="chip active" data-qfilter="reset">Tất cả</button>
+            <button type="button" class="chip" data-qfilter="sort:date">🆕 Mới nhất</button>
+            <button type="button" class="chip" data-qfilter="upload:today">📅 Hôm nay</button>
+            <button type="button" class="chip" data-qfilter="upload:week">🗓 Tuần này</button>
+            <button type="button" class="chip" data-qfilter="type:live">🔴 Trực tiếp</button>
+            <button type="button" class="chip" data-qfilter="duration:long">⏱ Trên 20 phút</button>
+            <button type="button" class="chip" data-qfilter="sort:views">👁 Xem nhiều nhất</button>
+            <button type="button" class="chip" data-qfilter="type:playlist">📑 Playlist</button>
+          </div>
+          <button type="button" class="btn sm ghost" id="btnToggleFilterPanel">🎚 Bộ lọc</button>
+        </div>
+
+        <div class="filter-panel" id="filterPanel">
+          <div class="filter-grid">
+            <div class="fcol">
+              <h4>Ngày tải lên</h4>
+              <button type="button" class="fopt active" data-fgroup="upload" data-fval="">Mọi lúc</button>
+              <button type="button" class="fopt" data-fgroup="upload" data-fval="hour">Giờ qua</button>
+              <button type="button" class="fopt" data-fgroup="upload" data-fval="today">Hôm nay</button>
+              <button type="button" class="fopt" data-fgroup="upload" data-fval="week">Tuần này</button>
+              <button type="button" class="fopt" data-fgroup="upload" data-fval="month">Tháng này</button>
+              <button type="button" class="fopt" data-fgroup="upload" data-fval="year">Năm nay</button>
+            </div>
+            <div class="fcol">
+              <h4>Loại</h4>
+              <button type="button" class="fopt active" data-fgroup="type" data-fval="">Tất cả</button>
+              <button type="button" class="fopt" data-fgroup="type" data-fval="video">Video</button>
+              <button type="button" class="fopt" data-fgroup="type" data-fval="live">Phát trực tiếp</button>
+              <button type="button" class="fopt" data-fgroup="type" data-fval="playlist">Danh sách phát</button>
+            </div>
+            <div class="fcol">
+              <h4>Thời lượng</h4>
+              <button type="button" class="fopt active" data-fgroup="duration" data-fval="">Mọi thời lượng</button>
+              <button type="button" class="fopt" data-fgroup="duration" data-fval="short">Dưới 4 phút</button>
+              <button type="button" class="fopt" data-fgroup="duration" data-fval="medium">4 – 20 phút</button>
+              <button type="button" class="fopt" data-fgroup="duration" data-fval="long">Trên 20 phút</button>
+            </div>
+            <div class="fcol">
+              <h4>Sắp xếp theo</h4>
+              <button type="button" class="fopt active" data-fgroup="sort" data-fval="">Liên quan nhất</button>
+              <button type="button" class="fopt" data-fgroup="sort" data-fval="date">Ngày tải lên</button>
+              <button type="button" class="fopt" data-fgroup="sort" data-fval="views">Lượt xem</button>
+              <button type="button" class="fopt" data-fgroup="sort" data-fval="rating">Đánh giá</button>
+            </div>
+          </div>
+          <div class="filter-foot">
+            <button type="button" class="btn sm ghost" id="btnResetFilters">✕ Đặt lại bộ lọc</button>
+            <button type="button" class="btn sm primary" id="btnCloseFilterPanel">Áp dụng &amp; Đóng</button>
+          </div>
         </div>
 
         <div class="grid" id="videoGrid">
