@@ -41,7 +41,10 @@ class BilibiliSource(private val httpClient: OkHttpClient) {
         private const val UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 
-        private val HOME_KEYWORDS = listOf("anime", "hoạt hình trung quốc", "tu tiên", "hành động")
+        private val HOME_KEYWORDS = listOf(
+            "anime", "hoạt hình trung quốc", "tu tiên", "hành động",
+            "anime vietsub", "one piece", "naruto", "hài hước anime", "review anime", "nhạc anime",
+        )
         private val HTML_TAG_RE = Regex("<[^>]+>")
         private val PATH_ID_RE = Regex("/(video|play)/(\\d+)(?:/(\\d+))?")
     }
@@ -87,12 +90,13 @@ class BilibiliSource(private val httpClient: OkHttpClient) {
             }
         }
 
+        val pickedKeywords = if (forceRefresh) HOME_KEYWORDS.shuffled().take(4) else HOME_KEYWORDS.take(4)
         val lists = coroutineScope {
             val timelineJob = async {
                 val obj = biliGet("/web/v2/home/timeline")
                 if (obj != null) collectItems(obj["data"] ?: obj, 20) else emptyList()
             }
-            val searchJobs = HOME_KEYWORDS.map { kw ->
+            val searchJobs = pickedKeywords.map { kw ->
                 async { searchInternal(kw, 12) }
             }
             listOf(timelineJob.await()) + searchJobs.awaitAll()

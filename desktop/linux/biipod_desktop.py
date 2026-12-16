@@ -27,7 +27,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, WebKit2  # noqa: E402
 APP_HOME_URL = "https://biipod.pages.dev"
 UPDATE_MANIFEST_URL = "https://biipod.pages.dev/desktop-update.json"
 DOWNLOAD_PAGE_URL = "https://biipod.pages.dev/download.html"
-DESKTOP_VERSION = "1.2.0"
+DESKTOP_VERSION = "1.3.0"
 
 ADBLOCK_RULES: List[Dict[str, Any]] = [
     {"trigger": {"url-filter": "doubleclick\\.net"}, "action": {"type": "block"}},
@@ -140,7 +140,7 @@ class BiiPodDesktopWindow(Gtk.ApplicationWindow):
             return b
 
         self.btn_back = _btn("go-previous-symbolic", "Quay lại (Alt+Left)", lambda: self.webview.go_back())
-        self.btn_home = _btn("go-home-symbolic", "Trang chủ BiiPod", lambda: self.webview.load_uri(APP_HOME_URL))
+        self.btn_home = _btn("go-home-symbolic", "Trang chủ BiiPod (giữ video PiP)", self._go_home)
         self.btn_reload = _btn("view-refresh-symbolic", "Tải lại (F5)", lambda: self.webview.reload())
         hb.pack_start(self.btn_back)
         hb.pack_start(self.btn_home)
@@ -224,9 +224,19 @@ class BiiPodDesktopWindow(Gtk.ApplicationWindow):
         act_reload.connect("activate", lambda _a, _p: wv.reload())
         menu.append(WebKit2.ContextMenuItem.new_from_gaction(act_reload, "Tải lại trang", None))
         act_home = Gio.SimpleAction.new("bii-home", None)
-        act_home.connect("activate", lambda _a, _p: wv.load_uri(APP_HOME_URL))
+        act_home.connect("activate", lambda _a, _p: self._go_home())
         menu.append(WebKit2.ContextMenuItem.new_from_gaction(act_home, "Về trang chủ BiiPod", None))
         return False
+
+    def _go_home(self) -> None:
+        uri = (self.webview.get_uri() or "").lower()
+        if "biipod.pages.dev" in uri and "download.html" not in uri:
+            self.webview.evaluate_javascript(
+                "(function(){var b=document.getElementById('brandHome');if(b){b.click();return true;}return false;})();",
+                -1, None, None, None, None, None,
+            )
+        else:
+            self.webview.load_uri(APP_HOME_URL)
 
     def _on_pip_toggled(self, btn: Gtk.ToggleButton) -> None:
         want_pip = btn.get_active()

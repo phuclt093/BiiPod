@@ -5,6 +5,7 @@ import {
   fetchPlayerStreams,
   jsonResponse
 } from './_innertube.js';
+import { extractBiliId, fetchBiliVideo } from './_bilibili.js';
 
 function textOf(node) {
   if (!node) return '';
@@ -18,7 +19,16 @@ function textOf(node) {
 export async function onRequestGet(context) {
   try {
     const url = new URL(context.request.url);
-    const id = extractVideoId(url.searchParams.get('id') || '');
+    const rawId = (url.searchParams.get('id') || '').trim();
+
+    const biliId = extractBiliId(rawId);
+    if (biliId) {
+      const biliRes = await fetchBiliVideo(biliId);
+      if (!biliRes.ok) return jsonResponse(biliRes, 404, 0);
+      return jsonResponse(biliRes, 200, 60);
+    }
+
+    const id = extractVideoId(rawId);
     if (!id) return jsonResponse({ ok: false, error: 'Mã video không hợp lệ.' }, 400, 0);
 
     const [nextData, streamInfo] = await Promise.all([

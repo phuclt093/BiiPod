@@ -48,6 +48,12 @@ nav.suite a.on { background: rgba(255,59,92,.18); color: #ff7a59; border: 1px so
   transition: border-color .15s;
 }
 .search-form:focus-within { border-color: var(--accent-2); }
+.search-prov {
+  background: var(--panel); border: none; border-right: 1px solid var(--border);
+  color: #e2e8f5; padding: 9px 8px 9px 12px; font-size: 12.5px; font-weight: 700;
+  cursor: pointer; outline: none; flex-shrink: 0;
+}
+.search-prov option { background: #121521; color: #f3f6fc; }
 .search-form input {
   flex: 1; background: transparent; border: none; color: var(--text);
   padding: 9px 15px; font-size: 13.5px; outline: none; min-width: 0;
@@ -184,6 +190,11 @@ nav.suite a.on { background: rgba(255,59,92,.18); color: #ff7a59; border: 1px so
   border-radius: 7px; padding: 4px 8px; font-size: 12px;
 }
 .live-badge { background: #dc2626 !important; }
+.bili-badge {
+  position: absolute; left: 8px; top: 8px; background: rgba(0, 161, 214, .92); color: #fff;
+  font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 5px; letter-spacing: .2px;
+}
+.bili-chip.active { background: linear-gradient(135deg, #00a1d6, #38bdf8) !important; color: #fff !important; }
 @media (max-width: 780px) {
   .filter-grid { grid-template-columns: repeat(2, 1fr); }
 }

@@ -6,6 +6,7 @@ import {
   extractVideosFromInnertube,
   jsonResponse
 } from './_innertube.js';
+import { biliHome } from './_bilibili.js';
 
 const CATEGORY_POOLS = {
   all: [
@@ -136,6 +137,18 @@ export async function onRequestGet(context) {
         .map((x) => x.trim())
         .filter(Boolean)
     );
+
+    if (cat === 'bilibili') {
+      const items = await biliHome(nonce, excludeSet, 28);
+      return jsonResponse({
+        ok: true,
+        category: 'bilibili',
+        source: 'bilibili',
+        personalized: false,
+        nonce,
+        items
+      }, 200, 0);
+    }
     // Loại luôn các video seed đã xem khỏi kết quả đề xuất
     for (const sid of videoSeeds) excludeSet.add(sid);
 

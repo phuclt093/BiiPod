@@ -9,6 +9,7 @@
   const $ = (id) => document.getElementById(id);
 
   const searchForm = $('searchForm');
+  const searchProvider = $('searchProvider');
   const searchInput = $('searchInput');
   const searchDrop = $('searchDrop');
   const catChips = $('catChips');
@@ -211,6 +212,32 @@
   }
 
   /* ==================== URL / ID PARSERS ==================== */
+  function isBiliId(raw) {
+    return /^bili_(v|p)_[0-9_]+$/.test(String(raw || '').trim());
+  }
+
+  function extractBiliId(raw) {
+    const s = String(raw || '').trim();
+    if (isBiliId(s)) return s;
+    try {
+      const u = new URL(s);
+      if (!/bilibili\.tv$/i.test(u.hostname)) return '';
+      const m = u.pathname.match(/\/(video|play)\/(\d+)(?:\/(\d+))?/);
+      if (m) return m[1] === 'video' ? `bili_v_${m[2]}` : (m[3] ? `bili_p_${m[2]}_${m[3]}` : `bili_p_${m[2]}`);
+    } catch (_) {}
+    return '';
+  }
+
+  function getVideoShareUrl(v) {
+    if (!v || !v.id) return '';
+    if (v.webUrl) return v.webUrl;
+    if (isBiliId(v.id)) {
+      if (v.id.startsWith('bili_v_')) return `https://www.bilibili.tv/vi/video/${v.id.slice(7)}`;
+      return `https://www.bilibili.tv/vi/play/${v.id.slice(7).replace('_', '/')}`;
+    }
+    return `https://www.youtube.com/watch?v=${v.id}`;
+  }
+
   function extractVideoId(raw) {
     const s = String(raw || '').trim();
     if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
@@ -383,9 +410,12 @@
 
       const card = document.createElement('article');
       card.className = 'vcard';
+      const isBili = v.source === 'bilibili' || isBiliId(v.id);
+      const thumbSrc = v.thumb || (isBili ? 'icon.svg' : `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`);
       card.innerHTML = `
         <div class="thumb-wrap">
-          <img loading="lazy" src="${v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`}" alt="" />
+          <img loading="lazy" referrerpolicy="no-referrer" src="${thumbSrc}" alt="" />
+          ${isBili ? '<span class="bili-badge">Bilibili</span>' : ''}
           ${v.isPlaylist
             ? `<div class="pl-overlay"><span>${escapeHtml(v.videoCount || '📑')}</span><small style="font-size:11px;font-weight:600;">Playlist</small></div>`
             : (v.duration ? `<span class="dur-badge${v.isLive ? ' live-badge' : ''}">${escapeHtml(v.duration)}</span>` : '')}
@@ -393,7 +423,7 @@
         <div class="vbody">
           <div class="vtitle">${escapeHtml(v.title)}</div>
           <div class="vmeta">
-            <span class="js-author" style="cursor:pointer;" title="Xem trang kênh">${escapeHtml(v.author || 'YouTube')}</span>
+            <span class="js-author" style="cursor:pointer;" title="${isBili ? 'Tìm thêm trên Bilibili' : 'Xem trang kênh'}">${escapeHtml(v.author || (isBili ? 'Bilibili' : 'YouTube'))}</span>
             ${v.views ? `<span>· ${escapeHtml(v.views)}</span>` : ''}
             ${v.published ? `<span>· ${escapeHtml(v.published)}</span>` : ''}
           </div>
@@ -403,7 +433,13 @@
       if (authEl && (v.channelId || v.author)) {
         authEl.addEventListener('click', (ev) => {
           ev.stopPropagation();
-          openChannel(v.channelId || '', v.author || '', 'all');
+          if (isBili) {
+            if (searchProvider) searchProvider.value = 'bilibili';
+            searchInput.value = v.author || '';
+            runSearch(v.author || '');
+          } else {
+            openChannel(v.channelId || '', v.author || '', 'all');
+          }
         });
       }
       if (opts && opts.playlistId) {
@@ -789,7 +825,7 @@
       el.className = 'rel-item' + (idx === queue.index ? ' playing' : '');
       el.innerHTML = `
         <div class="rel-thumb">
-          <img loading="lazy" src="${v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`}" alt="" />
+          <img loading="lazy" referrerpolicy="no-referrer" src="${v.thumb || (isBiliId(v.id) ? 'icon.svg' : `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`)}" alt="" />
           ${v.duration ? `<span class="dur-badge">${escapeHtml(v.duration)}</span>` : ''}
         </div>
         <div>
@@ -853,7 +889,7 @@
       el.className = 'rel-item';
       el.innerHTML = `
         <div class="rel-thumb">
-          <img loading="lazy" src="${v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`}" alt="" />
+          <img loading="lazy" referrerpolicy="no-referrer" src="${v.thumb || (isBiliId(v.id) ? 'icon.svg' : `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`)}" alt="" />
           ${v.duration ? `<span class="dur-badge">${escapeHtml(v.duration)}</span>` : ''}
         </div>
         <div>
@@ -929,6 +965,8 @@
     if (playerModeStatus) playerModeStatus.innerHTML = labelHtml;
     if (selQuality) selQuality.style.display = showQualities ? 'inline-block' : 'none';
     if (btnSwitchSource) {
+      const isBili = Boolean(currentVideo && isBiliId(currentVideo.id));
+      btnSwitchSource.style.display = isBili ? 'none' : 'inline-flex';
       btnSwitchSource.textContent = currentPlayerMode === 'direct'
         ? '▶ Đổi sang Trình nhúng'
         : '⚡ Luồng trực tiếp (Vượt chặn / 0 QC)';
@@ -1029,7 +1067,11 @@
         try { vEl.pause(); aEl.pause(); } catch (_) {}
       };
 
-      updatePlayerModeUi(`Nguồn phát: <strong style="color:#6ee7b7;">⚡ Trực tiếp HTML5 (${escapeHtml(picked.quality)}) · Không quảng cáo</strong>`, true);
+      const isBiliStream = streams.source === 'bilibili' || (currentVideo && isBiliId(currentVideo.id));
+      const modeBadge = isBiliStream
+        ? `<strong style="color:#38bdf8;">📺 Bilibili Trực tiếp (${escapeHtml(picked.quality)}) · Không quảng cáo</strong>`
+        : `<strong style="color:#6ee7b7;">⚡ Trực tiếp HTML5 (${escapeHtml(picked.quality)}) · Không quảng cáo</strong>`;
+      updatePlayerModeUi(`Nguồn phát: ${modeBadge}`, true);
       return true;
     }
 
@@ -1083,8 +1125,9 @@
       renderQueueBox();
     }
 
+    const isBili = isBiliId(id);
     currentVideo = typeof videoObj === 'string'
-      ? { id, title: `Video ${id}`, author: 'YouTube', thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }
+      ? { id, title: isBili ? `Video Bilibili (${id})` : `Video ${id}`, author: isBili ? 'Bilibili' : 'YouTube', source: isBili ? 'bilibili' : 'youtube', thumb: isBili ? 'icon.svg' : `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }
       : Object.assign({}, videoObj);
 
     const keepMini = Boolean(isMiniPip && opts && opts.preservePip);
@@ -1110,6 +1153,10 @@
         });
       }
       updatePlayerModeUi('Nguồn phát: <strong style="color:#67e8f9;">Server riêng</strong>', false);
+    } else if (isBili) {
+      currentPlayerMode = 'direct';
+      playerFrame.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#93c5fd;font-weight:700;padding:20px;text-align:center;">📺 Đang trích xuất luồng phát trực tiếp từ Bilibili.tv…</div>';
+      updatePlayerModeUi('Nguồn phát: <strong style="color:#38bdf8;">📺 Đang tải luồng Bilibili…</strong>', false);
     } else {
       mountEmbedPlayer(id, currentVideo.title);
     }
@@ -1140,7 +1187,11 @@
       if (data && data.ok) {
         currentStreams = data.streams || null;
         if (data.video) {
-          currentVideo = Object.assign(currentVideo, data.video);
+          const dv = Object.assign({}, data.video);
+          if (!dv.title) delete dv.title;
+          if (!dv.author) delete dv.author;
+          if (!dv.thumb) delete dv.thumb;
+          currentVideo = Object.assign(currentVideo, dv);
           watchTitle.textContent = currentVideo.title;
           miniTitle.textContent = currentVideo.title;
           watchAuthor.textContent = currentVideo.author;
@@ -1157,15 +1208,28 @@
           saveLib(curLib);
           syncWatchButtons();
 
-          // Tự động vượt lỗi "Playback on other websites has been disabled by the video owner"
-          if (!customSrv && data.video.playableInEmbed === false && currentStreams && currentStreams.ok) {
-            if (mountDirectHtml5Player(currentStreams, 720, 0)) {
-              showToast('⚡ Video tắt nhúng — BiiPod đã tự chuyển sang luồng trực tiếp HTML5!');
+          // Tự động phát HTML5 trực tiếp cho Bilibili hoặc video YouTube tắt nhúng
+          if (!customSrv && (isBili || data.video.playableInEmbed === false)) {
+            if (currentStreams && currentStreams.ok) {
+              if (mountDirectHtml5Player(currentStreams, 720, 0) && !isBili) {
+                showToast('⚡ Video tắt nhúng — BiiPod đã tự chuyển sang luồng trực tiếp HTML5!');
+              }
+            } else if (isBili) {
+              const errMsg = (currentStreams && currentStreams.error) || 'Video Bilibili này không có luồng miễn phí khả dụng.';
+              const webUrl = getVideoShareUrl(currentVideo);
+              playerFrame.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:100%;padding:24px;text-align:center;color:#e2e8f0;">
+                <div style="font-size:15px;font-weight:700;color:#fda4af;">⚠ ${escapeHtml(errMsg)}</div>
+                <a class="btn sm primary" href="${escapeHtml(webUrl)}" target="_blank" rel="noopener">Mở trên Bilibili.tv ↗</a>
+              </div>`;
+              updatePlayerModeUi('Nguồn phát: <strong style="color:#fda4af;">Bilibili (Yêu cầu VIP / Khóa vùng)</strong>', false);
             }
           }
         }
         renderRelated(data.related || []);
       } else {
+        if (isBili) {
+          playerFrame.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:#fda4af;font-weight:700;">⚠ ${escapeHtml((data && data.error) || 'Không lấy được luồng phát Bilibili.')}</div>`;
+        }
         relatedList.innerHTML = '<div class="state-box" style="padding:18px;">Không tải được video liên quan.</div>';
       }
     } catch (_) {
@@ -1237,7 +1301,10 @@
       if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
       catChips.style.display = 'flex';
       feedActions.innerHTML = '';
-      if (filterBar) filterBar.classList.add('open');
+      if (filterBar) filterBar.classList.toggle('open', currentCat !== 'bilibili');
+      if (filterPanel && currentCat === 'bilibili') filterPanel.classList.remove('open');
+      if (searchProvider && currentCat === 'bilibili') searchProvider.value = 'bilibili';
+      else if (searchProvider && currentCat === 'all') searchProvider.value = 'youtube';
       syncFilterUi();
 
       const btnRefresh = document.createElement('button');
@@ -1250,6 +1317,7 @@
 
       const labels = {
         all: 'Khám phá & Đề xuất cho bạn',
+        bilibili: '📺 Bilibili · Anime & Phim giải trí',
         music: 'Âm nhạc nổi bật',
         tech: 'Công nghệ & Lập trình',
         gaming: 'Gaming & Esports',
@@ -1301,7 +1369,9 @@
       if (!append) {
         shownTrendingIds = items.map((x) => x.id);
         const activeCnt = countActiveFilters();
-        if (activeCnt === 0) {
+        if (currentCat === 'bilibili') {
+          feedHint.textContent = '📺 Nguồn Bilibili.tv tiếng Việt (vi_VN) · Phát trực tiếp không quảng cáo · Đồng bộ cùng BiiPod TV & Desktop';
+        } else if (activeCnt === 0) {
           feedHint.textContent = (d && d.personalized)
             ? '✨ Đề xuất cá nhân hóa theo video đã xem & kênh bạn đăng ký · Bấm “Đổi đề xuất” để làm mới bất cứ lúc nào'
             : 'Video mới cập nhật trong tuần · Bấm “🔄 Đổi đề xuất” để xem thêm nội dung khác';
@@ -1339,6 +1409,11 @@
     if (!q) return;
     searchDrop.classList.remove('open');
 
+    const directBili = extractBiliId(q);
+    if (directBili) {
+      openVideo(directBili, { keepQueue: false });
+      return;
+    }
     const plId = extractPlaylistId(q);
     if (plId && !extractVideoId(q)) {
       await importYoutubePlaylist(plId, '');
@@ -1349,6 +1424,8 @@
       openVideo(directId, { keepQueue: false });
       return;
     }
+
+    const prov = (searchProvider && searchProvider.value === 'bilibili') ? 'bilibili' : 'youtube';
 
     if (!keepFilters && !preserveNextSearchFilter && q !== lastSearchQuery) {
       searchFilters = { upload: '', type: '', duration: '', sort: '' };
@@ -1361,19 +1438,26 @@
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     catChips.style.display = 'none';
     feedActions.innerHTML = '';
-    if (filterBar) filterBar.classList.add('open');
+    if (filterBar) filterBar.classList.toggle('open', prov !== 'bilibili');
+    if (filterPanel && prov === 'bilibili') filterPanel.classList.remove('open');
     syncFilterUi();
 
     const activeCnt = countActiveFilters();
-    feedHeading.textContent = `Kết quả tìm kiếm: “${q}”`;
-    feedHint.textContent = activeCnt > 0 ? `Đang áp dụng ${activeCnt} bộ lọc YouTube` : 'Dùng thanh bộ lọc bên dưới giống YouTube (Mới nhất, Hôm nay, Trực tiếp, >20 phút…)';
+    feedHeading.textContent = prov === 'bilibili'
+      ? `📺 Kết quả Bilibili: “${q}”`
+      : `Kết quả tìm kiếm: “${q}”`;
+    feedHint.textContent = prov === 'bilibili'
+      ? 'Đang tìm trên nguồn Bilibili.tv (Anime & Video tiếng Việt) · Chuyển về YouTube ngay ở ô tìm kiếm'
+      : (activeCnt > 0 ? `Đang áp dụng ${activeCnt} bộ lọc YouTube` : 'Dùng thanh bộ lọc bên dưới giống YouTube (Mới nhất, Hôm nay, Trực tiếp, Kênh…)');
     videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tìm kiếm…</div>';
     try {
-      const qs = new URLSearchParams({ q });
-      if (searchFilters.upload) qs.set('upload', searchFilters.upload);
-      if (searchFilters.type) qs.set('type', searchFilters.type);
-      if (searchFilters.duration) qs.set('duration', searchFilters.duration);
-      if (searchFilters.sort) qs.set('sort', searchFilters.sort);
+      const qs = new URLSearchParams({ q, provider: prov });
+      if (prov === 'youtube') {
+        if (searchFilters.upload) qs.set('upload', searchFilters.upload);
+        if (searchFilters.type) qs.set('type', searchFilters.type);
+        if (searchFilters.duration) qs.set('duration', searchFilters.duration);
+        if (searchFilters.sort) qs.set('sort', searchFilters.sort);
+      }
 
       const r = await fetch(`/api/search?${qs.toString()}`);
       const d = await r.json();
@@ -1585,6 +1669,20 @@
   const ecoHome = document.querySelector('.eco-bar a.on');
   if (ecoHome) ecoHome.addEventListener('click', goHomeSmooth);
 
+  if (searchProvider) {
+    searchProvider.addEventListener('change', () => {
+      const q = (searchInput.value || '').trim();
+      if (q) runSearch(q, false);
+      else if (searchProvider.value === 'bilibili') {
+        document.querySelectorAll('#catChips .chip').forEach((c) => c.classList.toggle('active', c.getAttribute('data-cat') === 'bilibili'));
+        loadTrending('bilibili');
+      } else if (currentCat === 'bilibili') {
+        document.querySelectorAll('#catChips .chip').forEach((c) => c.classList.toggle('active', c.getAttribute('data-cat') === 'all'));
+        loadTrending('all');
+      }
+    });
+  }
+
   searchForm.addEventListener('submit', (e) => { e.preventDefault(); runSearch(searchInput.value); });
   searchInput.addEventListener('focus', showSearchDropdown);
   searchInput.addEventListener('input', showSearchDropdown);
@@ -1699,7 +1797,15 @@
   chkAutoplay.addEventListener('change', () => localStorage.setItem(LS_AUTOPLAY, chkAutoplay.checked ? '1' : '0'));
 
   watchAuthor.addEventListener('click', () => {
-    if (currentVideo && (currentVideo.channelId || currentVideo.author)) {
+    if (!currentVideo) return;
+    if (isBiliId(currentVideo.id)) {
+      if (searchProvider) searchProvider.value = 'bilibili';
+      const q = currentVideo.author || 'anime';
+      searchInput.value = q;
+      runSearch(q, false);
+      return;
+    }
+    if (currentVideo.channelId || currentVideo.author) {
       openChannel(currentVideo.channelId || '', currentVideo.author || '', 'all');
     }
   });
@@ -1795,27 +1901,27 @@
 
   btnCopyUrl.addEventListener('click', async () => {
     if (!currentVideo) return;
-    const ytUrl = `https://www.youtube.com/watch?v=${currentVideo.id}`;
-    try { await navigator.clipboard.writeText(ytUrl); showToast('📋 Đã sao chép đường dẫn video'); }
-    catch (_) { showToast(ytUrl); }
+    const shareUrl = getVideoShareUrl(currentVideo);
+    try { await navigator.clipboard.writeText(shareUrl); showToast('📋 Đã sao chép đường dẫn video'); }
+    catch (_) { showToast(shareUrl); }
   });
 
   btnSendLinkPod.addEventListener('click', async () => {
     if (!currentVideo) return;
-    const ytUrl = `https://www.youtube.com/watch?v=${currentVideo.id}`;
+    const shareUrl = getVideoShareUrl(currentVideo);
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 900);
       const r = await fetch('http://127.0.0.1:17890/api/download', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: ytUrl, quality: 'best_mp4' }),
+        body: JSON.stringify({ url: shareUrl, quality: 'best_mp4' }),
         signal: ctrl.signal
       });
       clearTimeout(t);
       if (r.ok) { showToast('✓ Đã gửi sang LinkPod trên máy để tải ngay!'); return; }
     } catch (_) {}
-    window.open(`https://linkpod.pages.dev/?url=${encodeURIComponent(ytUrl)}#web-downloader`, '_blank', 'noopener');
+    window.open(`https://linkpod.pages.dev/?url=${encodeURIComponent(shareUrl)}#web-downloader`, '_blank', 'noopener');
   });
 
   // Account & Settings Modal
@@ -2002,7 +2108,8 @@
   // Khởi tạo
   syncAccountBadge();
   const params = new URLSearchParams(window.location.search);
-  const initV = extractVideoId(params.get('v') || '');
+  const rawInitV = params.get('v') || '';
+  const initV = extractBiliId(rawInitV) || extractVideoId(rawInitV);
   const initList = extractPlaylistId(params.get('list') || '');
   const initCh = (params.get('c') || '').trim();
   const initQ = params.get('q') || '';

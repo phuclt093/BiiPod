@@ -28,7 +28,11 @@
 
     <div class="search-wrap">
       <form class="search-form" id="searchForm">
-        <input type="search" id="searchInput" placeholder="Tìm video, kênh hoặc dán link YouTube / Playlist… (phím /)" autocomplete="off" />
+        <select id="searchProvider" class="search-prov" title="Chọn nguồn tìm kiếm (YouTube hoặc Bilibili)">
+          <option value="youtube">▶ YouTube</option>
+          <option value="bilibili">📺 Bilibili</option>
+        </select>
+        <input type="search" id="searchInput" placeholder="Tìm video, anime, kênh hoặc dán link YouTube / Bilibili… (phím /)" autocomplete="off" />
         <button type="submit">🔍 Tìm</button>
       </form>
       <div class="search-drop" id="searchDrop"></div>
@@ -152,6 +156,7 @@
       <section id="feedSection">
         <div class="chips" id="catChips">
           <button type="button" class="chip active" data-cat="all">🔥 Thịnh hành</button>
+          <button type="button" class="chip bili-chip" data-cat="bilibili">📺 Bilibili</button>
           <button type="button" class="chip" data-cat="music">🎵 Âm nhạc</button>
           <button type="button" class="chip" data-cat="tech">💻 Công nghệ</button>
           <button type="button" class="chip" data-cat="gaming">🎮 Gaming</button>

@@ -29,7 +29,7 @@ namespace BiiPodDesktop
                     Assembly.GetExecutingAssembly().GetName().Version.Major,
                     Assembly.GetExecutingAssembly().GetName().Version.Minor,
                     Assembly.GetExecutingAssembly().GetName().Version.Build)
-                : "1.2.0";
+                : "1.3.0";
 
         private static readonly string[] AdPatterns = new[]
         {
@@ -113,7 +113,7 @@ namespace BiiPodDesktop
 
             var left = new FlowLayoutPanel { Dock = DockStyle.Left, AutoSize = true, WrapContents = false, BackColor = Color.Transparent };
             left.Controls.Add(MkBtn("←", 34, () => { if (_web?.CoreWebView2?.CanGoBack == true) _web.CoreWebView2.GoBack(); }));
-            left.Controls.Add(MkBtn("🏠 BiiPod", 88, () => _web?.CoreWebView2?.Navigate(HomeUrl)));
+            left.Controls.Add(MkBtn("🏠 BiiPod", 88, GoHomeSmooth));
             left.Controls.Add(MkBtn("↻", 34, () => _web?.CoreWebView2?.Reload()));
 
             var right = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, BackColor = Color.Transparent };
@@ -202,6 +202,23 @@ namespace BiiPodDesktop
             {
                 _lblStatus.Text = "Lỗi khởi tạo WebView2: " + ex.Message;
             }
+        }
+
+        private async void GoHomeSmooth()
+        {
+            var cw = _web?.CoreWebView2;
+            if (cw == null) return;
+            var cur = (cw.Source ?? "").ToLowerInvariant();
+            if (cur.Contains("biipod.pages.dev") && !cur.Contains("download.html"))
+            {
+                try
+                {
+                    await cw.ExecuteScriptAsync("(function(){var b=document.getElementById('brandHome');if(b){b.click();}})();");
+                    return;
+                }
+                catch { }
+            }
+            cw.Navigate(HomeUrl);
         }
 
         private void TogglePipMode()
