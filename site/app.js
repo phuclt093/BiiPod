@@ -1814,10 +1814,10 @@
     showToast('✓ Đã lưu cấu hình Server phát.');
   });
 
-  // Phím tắt chuẩn YouTube
+  // Phím tắt chuẩn YouTube (capture=true để chặn Firefox <video> biến phím Lên/Xuống thành tua video!)
   document.addEventListener('keydown', (e) => {
     const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
-    const typing = tag === 'input' || tag === 'textarea';
+    const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
     if (e.key === 'Escape') {
       accountModal.classList.remove('open');
       playlistModal.classList.remove('open');
@@ -1827,12 +1827,68 @@
       return;
     }
     if (typing) return;
+
+    // Điều khiển chuẩn YouTube cho trình phát HTML5 trực tiếp (vượt lỗi Firefox thanh tua ăn phím Lên/Xuống)
+    const vEl = playerFrame ? playerFrame.querySelector('video') : null;
+    if (vEl && currentVideo) {
+      const videoFocused = document.activeElement === vEl
+        || document.fullscreenElement === vEl
+        || (playerDock && playerDock.contains(document.activeElement));
+      const inFullWatch = watchStage.classList.contains('open') && !isMiniPip;
+
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && videoFocused) {
+        e.preventDefault();
+        e.stopPropagation();
+        const delta = e.key === 'ArrowUp' ? 0.05 : -0.05;
+        if (vEl.muted && delta > 0) vEl.muted = false;
+        vEl.volume = Math.max(0, Math.min(1, Math.round((vEl.volume + delta) * 100) / 100));
+        showToast(vEl.volume === 0 ? '🔇 Đã tắt tiếng' : `🔊 Âm lượng: ${Math.round(vEl.volume * 100)}%`);
+        return;
+      }
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && (videoFocused || inFullWatch)) {
+        e.preventDefault();
+        e.stopPropagation();
+        const delta = e.key === 'ArrowRight' ? 5 : -5;
+        const dur = Number.isFinite(vEl.duration) ? vEl.duration : Infinity;
+        vEl.currentTime = Math.max(0, Math.min(dur, (vEl.currentTime || 0) + delta));
+        showToast(delta > 0 ? '⏩ Tua tới +5 giây' : '⏪ Tua lùi -5 giây');
+        return;
+      }
+      if ((e.key === 'j' || e.key === 'J' || e.key === 'l' || e.key === 'L') && (videoFocused || inFullWatch)) {
+        e.preventDefault();
+        const delta = (e.key === 'l' || e.key === 'L') ? 10 : -10;
+        const dur = Number.isFinite(vEl.duration) ? vEl.duration : Infinity;
+        vEl.currentTime = Math.max(0, Math.min(dur, (vEl.currentTime || 0) + delta));
+        showToast(delta > 0 ? '⏩ Tua tới +10 giây' : '⏪ Tua lùi -10 giây');
+        return;
+      }
+      if ((e.key === 'k' || e.key === 'K' || (e.key === ' ' && videoFocused)) && (videoFocused || inFullWatch)) {
+        e.preventDefault();
+        e.stopPropagation();
+        if (vEl.paused) vEl.play().catch(() => {});
+        else vEl.pause();
+        return;
+      }
+      if ((e.key === 'm' || e.key === 'M') && (videoFocused || inFullWatch)) {
+        e.preventDefault();
+        vEl.muted = !vEl.muted;
+        showToast(vEl.muted ? '🔇 Đã tắt tiếng' : `🔊 Đã bật tiếng (${Math.round(vEl.volume * 100)}%)`);
+        return;
+      }
+      if ((e.key === 'f' || e.key === 'F') && (videoFocused || inFullWatch)) {
+        e.preventDefault();
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        else vEl.requestFullscreen().catch(() => {});
+        return;
+      }
+    }
+
     if (e.key === '/') { e.preventDefault(); searchInput.focus(); searchInput.select(); }
     else if ((e.key === 'i' || e.key === 'I') && currentVideo) { isMiniPip ? exitMiniPip() : enterMiniPip(); }
     else if ((e.key === 't' || e.key === 'T') && currentVideo && !isMiniPip) { watchStage.classList.toggle('theater'); }
     else if (e.shiftKey && (e.key === 'N' || e.key === 'n') && currentVideo) { playNextVideo(); }
     else if (e.shiftKey && (e.key === 'P' || e.key === 'p') && currentVideo) { playPrevVideo(); }
-  });
+  }, true);
 
   // PWA
   if ('serviceWorker' in navigator) {
