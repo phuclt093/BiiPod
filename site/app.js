@@ -71,8 +71,16 @@
   const playerModeStatus = $('playerModeStatus');
   const selQuality = $('selQuality');
   const btnSwitchSource = $('btnSwitchSource');
+  const channelBanner = $('channelBanner');
+  const chAvatar = $('chAvatar');
+  const chName = $('chName');
+  const chMeta = $('chMeta');
+  const chDesc = $('chDesc');
+  const btnChSubscribe = $('btnChSubscribe');
+  const subsStrip = $('subsStrip');
 
   let currentVideo = null;
+  let currentChannel = null; // { id, name, handle, subscribers, avatar, tab }
   let currentStreams = null;
   let currentPlayerMode = 'embed'; // 'embed' | 'direct' | 'server'
   let directSyncCleanup = null;
@@ -81,6 +89,7 @@
   let currentNav = 'home';
   let lastSearchQuery = '';
   let searchFilters = { upload: '', type: '', duration: '', sort: '' };
+  let preserveNextSearchFilter = false;
   let activePlaylistViewId = null;
   let isMiniPip = false;
   let toastTimer = null;
@@ -272,7 +281,56 @@
     searchDrop.classList.add('open');
   }
 
-  /* ==================== RENDER GRID / PLAYLISTS / SUBSCRIPTIONS ==================== */
+  /* ==================== RENDER GRID / PLAYLISTS / CHANNELS / SUBSCRIPTIONS ==================== */
+  function isChannelSubscribed(channelId, name) {
+    const lib = loadLib();
+    return lib.subs.some((s) =>
+      (channelId && s.channelId && s.channelId === channelId) ||
+      (name && s.name && s.name.toLowerCase() === name.toLowerCase())
+    );
+  }
+
+  function toggleSubscribeChannel(info) {
+    const name = (info && info.name || '').trim();
+    const channelId = (info && info.channelId || '').trim();
+    if (!name && !channelId) return false;
+    const lib = loadLib();
+    const exists = lib.subs.some((s) =>
+      (channelId && s.channelId && s.channelId === channelId) ||
+      (name && s.name && s.name.toLowerCase() === name.toLowerCase())
+    );
+    if (exists) {
+      lib.subs = lib.subs.filter((s) => !(
+        (channelId && s.channelId && s.channelId === channelId) ||
+        (name && s.name && s.name.toLowerCase() === name.toLowerCase())
+      ));
+    } else {
+      lib.subs = [{
+        name: name || 'Kênh YouTube',
+        channelId,
+        avatar: (info && info.avatar) || '',
+        subscribers: (info && info.subscribers) || ''
+      }, ...lib.subs];
+    }
+    saveLib(lib);
+    syncWatchButtons();
+    syncChannelBannerSubBtn();
+    showToast(exists ? `Đã hủy đăng ký ${name || 'kênh'}` : `🔔 Đã đăng ký kênh ${name || ''}`);
+    return !exists;
+  }
+
+  function syncChannelBannerSubBtn() {
+    if (!btnChSubscribe || !currentChannel) return;
+    const subbed = isChannelSubscribed(currentChannel.id, currentChannel.name);
+    btnChSubscribe.className = 'btn ' + (subbed ? 'ghost on' : 'primary');
+    btnChSubscribe.textContent = subbed ? '✓ Đã đăng ký' : '🔔 Đăng ký';
+  }
+
+  function hideChannelAndSubsUi() {
+    if (channelBanner) channelBanner.classList.remove('open');
+    if (subsStrip) subsStrip.classList.remove('open');
+  }
+
   function renderGrid(items, emptyText, opts) {
     videoGrid.innerHTML = '';
     if (!items || !items.length) {
@@ -281,6 +339,38 @@
     }
     for (let i = 0; i < items.length; i++) {
       const v = items[i];
+      if (v.isChannel) {
+        const card = document.createElement('article');
+        card.className = 'channel-card';
+        const subbed = isChannelSubscribed(v.channelId || v.id, v.title);
+        const metaParts = [v.handle, v.subscribers].filter(Boolean).join(' · ');
+        card.innerHTML = `
+          <img class="channel-card-avatar" loading="lazy" src="${v.thumb || 'icon.svg'}" alt="" />
+          <div class="channel-card-name">${escapeHtml(v.title)}</div>
+          <div class="channel-card-meta">${escapeHtml(metaParts || 'Kênh YouTube')}</div>
+          <div class="channel-card-desc">${escapeHtml(v.description || '')}</div>
+          <div class="channel-card-acts">
+            <button type="button" class="btn sm ${subbed ? 'ghost on' : 'primary'} js-sub-ch">${subbed ? '✓ Đã đăng ký' : '🔔 Đăng ký'}</button>
+            <button type="button" class="btn sm ghost js-open-ch">Xem kênh</button>
+          </div>
+        `;
+        const subBtn = card.querySelector('.js-sub-ch');
+        subBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          const nowSub = toggleSubscribeChannel({
+            name: v.title,
+            channelId: v.channelId || v.id,
+            avatar: v.thumb || '',
+            subscribers: v.subscribers || ''
+          });
+          subBtn.className = 'btn sm ' + (nowSub ? 'ghost on' : 'primary') + ' js-sub-ch';
+          subBtn.textContent = nowSub ? '✓ Đã đăng ký' : '🔔 Đăng ký';
+        });
+        card.addEventListener('click', () => openChannel(v.channelId || v.id, v.title, 'all'));
+        videoGrid.appendChild(card);
+        continue;
+      }
+
       const card = document.createElement('article');
       card.className = 'vcard';
       card.innerHTML = `
@@ -293,12 +383,19 @@
         <div class="vbody">
           <div class="vtitle">${escapeHtml(v.title)}</div>
           <div class="vmeta">
-            <span>${escapeHtml(v.author || 'YouTube')}</span>
+            <span class="js-author" style="cursor:pointer;" title="Xem trang kênh">${escapeHtml(v.author || 'YouTube')}</span>
             ${v.views ? `<span>· ${escapeHtml(v.views)}</span>` : ''}
             ${v.published ? `<span>· ${escapeHtml(v.published)}</span>` : ''}
           </div>
         </div>
       `;
+      const authEl = card.querySelector('.js-author');
+      if (authEl && (v.channelId || v.author)) {
+        authEl.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          openChannel(v.channelId || '', v.author || '', 'all');
+        });
+      }
       if (opts && opts.playlistId) {
         const foot = document.createElement('div');
         foot.className = 'vfoot';
@@ -440,40 +537,219 @@
     showToast('Đã gỡ video khỏi playlist.');
   }
 
-  function renderSubscriptionsView() {
+  async function openChannel(channelId, nameHint, tab = 'all') {
+    hideSearchFilters();
+    if (subsStrip) subsStrip.classList.remove('open');
+    if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
+    catChips.style.display = 'none';
+    feedActions.innerHTML = '';
+    document.querySelectorAll('.side-btn[data-nav]').forEach((b) => b.classList.remove('active'));
+
+    currentChannel = { id: channelId || '', name: nameHint || 'Đang tải kênh…', handle: '', subscribers: '', avatar: '', tab };
+    if (channelBanner) channelBanner.classList.add('open');
+    if (chName) chName.textContent = currentChannel.name;
+    if (chMeta) chMeta.textContent = 'Đang tải thông tin kênh…';
+    if (chDesc) chDesc.textContent = '';
+    if (chAvatar) chAvatar.src = 'icon.svg';
+    syncChannelBannerSubBtn();
+
+    document.querySelectorAll('#chTabs .chip').forEach((c) => {
+      c.classList.toggle('active', c.getAttribute('data-chtab') === tab);
+    });
+
+    feedHeading.textContent = `📺 Kênh: ${currentChannel.name}`;
+    feedHint.textContent = 'Chỉ hiển thị nội dung chính thức từ kênh này';
+    videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tải video của kênh…</div>';
+
+    try {
+      const qs = new URLSearchParams({ tab });
+      if (channelId) qs.set('id', channelId);
+      else if (nameHint) qs.set('q', nameHint);
+
+      const r = await fetch(`/api/channel?${qs.toString()}`);
+      const d = await r.json();
+      if (!d || !d.ok) {
+        renderGrid([], escapeHtml((d && d.error) || 'Không tải được kênh này.'));
+        return;
+      }
+      const ch = d.channel || {};
+      currentChannel = {
+        id: ch.id || channelId || '',
+        name: ch.name || nameHint || 'Kênh YouTube',
+        handle: ch.handle || '',
+        subscribers: ch.subscribers || '',
+        avatar: ch.avatar || '',
+        tab
+      };
+      if (chName) chName.textContent = currentChannel.name;
+      if (chAvatar) chAvatar.src = currentChannel.avatar || 'icon.svg';
+      if (chMeta) chMeta.textContent = [ch.handle, ch.subscribers, ch.videoCount].filter(Boolean).join(' · ');
+      if (chDesc) chDesc.textContent = ch.description || '';
+      feedHeading.textContent = `📺 ${currentChannel.name}`;
+      syncChannelBannerSubBtn();
+
+      // Cập nhật channelId/avatar cho kênh đã đăng ký nếu trước đây chưa có
+      if (currentChannel.id) {
+        const lib = loadLib();
+        let changed = false;
+        for (const s of lib.subs) {
+          if ((s.channelId && s.channelId === currentChannel.id) || (s.name && s.name.toLowerCase() === currentChannel.name.toLowerCase())) {
+            if (!s.channelId) { s.channelId = currentChannel.id; changed = true; }
+            if (!s.avatar && currentChannel.avatar) { s.avatar = currentChannel.avatar; changed = true; }
+            if (!s.subscribers && currentChannel.subscribers) { s.subscribers = currentChannel.subscribers; changed = true; }
+          }
+        }
+        if (changed) saveLib(lib);
+        try {
+          const u = new URL(window.location.href);
+          u.searchParams.set('c', currentChannel.id);
+          u.searchParams.delete('v');
+          window.history.replaceState({}, '', u.toString());
+        } catch (_) {}
+      }
+
+      const emptyLabels = {
+        all: 'Kênh này chưa có video công khai nào.',
+        videos: 'Kênh này chưa có video dài nào (thử chuyển sang tab Phát trực tiếp hoặc Mới nhất).',
+        live: 'Kênh này chưa có buổi phát trực tiếp nào.',
+        playlists: 'Kênh này chưa có danh sách phát công khai nào.'
+      };
+      renderGrid(d.items || [], emptyLabels[tab] || emptyLabels.all);
+    } catch (_) {
+      renderGrid([], 'Lỗi kết nối khi tải trang kênh.');
+    }
+  }
+
+  async function renderSubscriptionsView(selectedChannelId = '') {
     const lib = loadLib();
     catChips.style.display = 'none';
+    if (channelBanner) channelBanner.classList.remove('open');
     feedHeading.textContent = '🔔 Kênh bạn đã đăng ký';
-    feedHint.textContent = 'Bấm vào kênh bất kỳ để xem các video mới nhất của kênh đó';
+    feedHint.textContent = lib.subs.length
+      ? `${lib.subs.length} kênh · Tự động tổng hợp video & livestream mới nhất giống YouTube`
+      : 'Đăng ký kênh yêu thích để xem video mới nhất tập trung tại đây';
     feedActions.innerHTML = '';
-    videoGrid.innerHTML = '';
+
+    const btnFindCh = document.createElement('button');
+    btnFindCh.type = 'button';
+    btnFindCh.className = 'btn sm ghost';
+    btnFindCh.textContent = '🔍 Tìm thêm kênh';
+    btnFindCh.addEventListener('click', () => {
+      searchFilters = { upload: '', type: 'channel', duration: '', sort: '' };
+      preserveNextSearchFilter = true;
+      searchInput.focus();
+      showToast('Gõ tên kênh vào ô tìm kiếm — BiiPod đã bật sẵn bộ lọc Kênh!');
+    });
+    feedActions.appendChild(btnFindCh);
 
     if (!lib.subs.length) {
-      videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Bạn chưa đăng ký kênh nào. Khi đang xem video, bấm nút <strong>🔔 Đăng ký</strong> cạnh tên kênh nhé!</div>';
+      if (subsStrip) subsStrip.classList.remove('open');
+      videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Bạn chưa đăng ký kênh nào. Hãy tìm kiếm với bộ lọc <strong>📺 Kênh</strong> hoặc bấm nút <strong>🔔 Đăng ký</strong> khi xem video nhé!</div>';
       return;
     }
-    for (const ch of lib.subs) {
-      const card = document.createElement('div');
-      card.className = 'sub-card';
-      card.innerHTML = `
-        <div class="sub-card-left">
-          <span class="avatar">${escapeHtml((ch.name || 'K').charAt(0).toUpperCase())}</span>
-          <div class="sub-card-name">${escapeHtml(ch.name)}</div>
-        </div>
-        <button type="button" class="btn sm ghost js-unsub">Bỏ đăng ký</button>
-      `;
-      card.querySelector('.sub-card-left').addEventListener('click', () => {
-        searchInput.value = ch.name;
-        runSearch(ch.name);
-      });
-      card.querySelector('.js-unsub').addEventListener('click', () => {
-        const cur = loadLib();
-        cur.subs = cur.subs.filter((x) => x.name !== ch.name);
-        saveLib(cur);
-        renderSubscriptionsView();
-        showToast(`Đã hủy đăng ký ${ch.name}`);
-      });
-      videoGrid.appendChild(card);
+
+    // Dựng thanh avatar các kênh đã đăng ký
+    if (subsStrip) {
+      subsStrip.innerHTML = '';
+      subsStrip.classList.add('open');
+
+      const allPill = document.createElement('button');
+      allPill.type = 'button';
+      allPill.className = 'sub-pill' + (!selectedChannelId ? ' active' : '');
+      allPill.innerHTML = `<span class="sub-pill-av">🌐</span><span>Tất cả (${lib.subs.length})</span>`;
+      allPill.addEventListener('click', () => renderSubscriptionsView(''));
+      subsStrip.appendChild(allPill);
+
+      for (const ch of lib.subs) {
+        const key = ch.channelId || ch.name;
+        const pill = document.createElement('div');
+        pill.className = 'sub-pill' + (selectedChannelId === key ? ' active' : '');
+        const avHtml = ch.avatar
+          ? `<img src="${escapeHtml(ch.avatar)}" alt="" />`
+          : `<span class="sub-pill-av">${escapeHtml((ch.name || 'K').charAt(0).toUpperCase())}</span>`;
+        pill.innerHTML = `${avHtml}<span>${escapeHtml(ch.name)}</span><button type="button" class="sub-unsub" title="Hủy đăng ký">✕</button>`;
+        pill.addEventListener('click', () => {
+          if (selectedChannelId === key) {
+            openChannel(ch.channelId || '', ch.name, 'all');
+          } else {
+            renderSubscriptionsView(key);
+          }
+        });
+        pill.querySelector('.sub-unsub').addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          toggleSubscribeChannel(ch);
+          renderSubscriptionsView('');
+        });
+        subsStrip.appendChild(pill);
+      }
+    }
+
+    // Nếu đang chọn 1 kênh cụ thể trong thanh subsStrip → tải video của đúng kênh đó + nút "Mở trang kênh"
+    if (selectedChannelId) {
+      const target = lib.subs.find((s) => (s.channelId || s.name) === selectedChannelId);
+      if (target) {
+        const btnOpenPage = document.createElement('button');
+        btnOpenPage.type = 'button';
+        btnOpenPage.className = 'btn sm primary';
+        btnOpenPage.textContent = `📺 Mở trang kênh ${target.name}`;
+        btnOpenPage.addEventListener('click', () => openChannel(target.channelId || '', target.name, 'all'));
+        feedActions.prepend(btnOpenPage);
+
+        videoGrid.innerHTML = `<div class="state-box" style="grid-column:1/-1;">Đang tải video mới nhất của ${escapeHtml(target.name)}…</div>`;
+        try {
+          const qs = new URLSearchParams({ tab: 'all' });
+          if (target.channelId) qs.set('id', target.channelId);
+          else qs.set('q', target.name);
+          const r = await fetch(`/api/channel?${qs.toString()}`);
+          const d = await r.json();
+          if (d && d.ok && d.channel && d.channel.id && (!target.channelId || !target.avatar)) {
+            const cur = loadLib();
+            const found = cur.subs.find((s) => s.name === target.name);
+            if (found) {
+              found.channelId = d.channel.id;
+              if (d.channel.avatar) found.avatar = d.channel.avatar;
+              saveLib(cur);
+            }
+          }
+          renderGrid((d && d.items) || [], `Chưa có video mới từ ${escapeHtml(target.name)}.`);
+        } catch (_) {
+          renderGrid([], 'Không tải được video của kênh.');
+        }
+        return;
+      }
+    }
+
+    // Chế độ "Tất cả kênh": tự động giải mã channelId còn thiếu rồi gọi 1 request /api/channel?ids=...
+    videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tổng hợp video mới nhất từ các kênh bạn đăng ký…</div>';
+    try {
+      const curLib = loadLib();
+      let updated = false;
+      const missing = curLib.subs.filter((s) => !s.channelId && s.name).slice(0, 4);
+      if (missing.length) {
+        await Promise.all(missing.map(async (s) => {
+          try {
+            const rr = await fetch(`/api/channel?q=${encodeURIComponent(s.name)}&tab=all`);
+            const dd = await rr.json();
+            if (dd && dd.ok && dd.channel && dd.channel.id) {
+              s.channelId = dd.channel.id;
+              if (dd.channel.avatar) s.avatar = dd.channel.avatar;
+              updated = true;
+            }
+          } catch (_) {}
+        }));
+        if (updated) saveLib(curLib);
+      }
+
+      const ids = curLib.subs.map((s) => s.channelId).filter(Boolean).slice(0, 8);
+      if (!ids.length) {
+        renderGrid([], 'Chưa lấy được mã kênh để tổng hợp — hãy bấm vào tên kênh ở thanh trên để mở.');
+        return;
+      }
+      const r = await fetch(`/api/channel?ids=${encodeURIComponent(ids.join(','))}`);
+      const d = await r.json();
+      renderGrid((d && d.items) || [], 'Các kênh bạn đăng ký chưa có video mới nào.');
+    } catch (_) {
+      renderGrid([], 'Lỗi kết nối khi tổng hợp feed Kênh đăng ký.');
     }
   }
 
@@ -585,7 +861,7 @@
     const lib = loadLib();
     btnLike.classList.toggle('on', lib.liked.some((x) => x.id === currentVideo.id));
     btnWatchLater.classList.toggle('on', lib.later.some((x) => x.id === currentVideo.id));
-    const isSub = !!(currentVideo.author && lib.subs.some((s) => s.name === currentVideo.author));
+    const isSub = isChannelSubscribed(currentVideo.channelId, currentVideo.author);
     btnSubscribe.className = 'btn sm ' + (isSub ? 'ghost on' : 'primary');
     btnSubscribe.textContent = isSub ? '✓ Đã đăng ký' : '🔔 Đăng ký';
   }
@@ -919,6 +1195,7 @@
   async function loadTrending(cat) {
     currentCat = cat || 'all';
     hideSearchFilters();
+    hideChannelAndSubsUi();
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     catChips.style.display = 'flex';
     feedActions.innerHTML = '';
@@ -960,11 +1237,13 @@
       return;
     }
 
-    if (!keepFilters && q !== lastSearchQuery) {
+    if (!keepFilters && !preserveNextSearchFilter && q !== lastSearchQuery) {
       searchFilters = { upload: '', type: '', duration: '', sort: '' };
     }
+    preserveNextSearchFilter = false;
     lastSearchQuery = q;
     recordSearch(q);
+    hideChannelAndSubsUi();
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     catChips.style.display = 'none';
     feedActions.innerHTML = '';
@@ -998,6 +1277,7 @@
     currentNav = nav;
     activePlaylistViewId = null;
     hideSearchFilters();
+    hideChannelAndSubsUi();
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     document.querySelectorAll('.side-btn[data-nav]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-nav') === nav);
@@ -1280,10 +1560,29 @@
   chkAutoplay.addEventListener('change', () => localStorage.setItem(LS_AUTOPLAY, chkAutoplay.checked ? '1' : '0'));
 
   watchAuthor.addEventListener('click', () => {
-    if (currentVideo && currentVideo.author) {
-      searchInput.value = currentVideo.author;
-      runSearch(currentVideo.author);
+    if (currentVideo && (currentVideo.channelId || currentVideo.author)) {
+      openChannel(currentVideo.channelId || '', currentVideo.author || '', 'all');
     }
+  });
+
+  if (btnChSubscribe) {
+    btnChSubscribe.addEventListener('click', () => {
+      if (!currentChannel) return;
+      toggleSubscribeChannel({
+        name: currentChannel.name,
+        channelId: currentChannel.id,
+        avatar: currentChannel.avatar,
+        subscribers: currentChannel.subscribers
+      });
+    });
+  }
+
+  document.querySelectorAll('#chTabs .chip').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      if (!currentChannel) return;
+      const nextTab = tabBtn.getAttribute('data-chtab') || 'all';
+      openChannel(currentChannel.id, currentChannel.name, nextTab);
+    });
   });
 
   btnDescToggle.addEventListener('click', () => {
@@ -1293,14 +1592,12 @@
 
   btnSubscribe.addEventListener('click', () => {
     if (!currentVideo || !currentVideo.author) return;
-    const lib = loadLib();
-    const exists = lib.subs.some((s) => s.name === currentVideo.author);
-    lib.subs = exists
-      ? lib.subs.filter((s) => s.name !== currentVideo.author)
-      : [{ name: currentVideo.author, channelId: currentVideo.channelId || '' }, ...lib.subs];
-    saveLib(lib);
-    syncWatchButtons();
-    showToast(exists ? `Đã hủy đăng ký ${currentVideo.author}` : `🔔 Đã đăng ký kênh ${currentVideo.author}`);
+    toggleSubscribeChannel({
+      name: currentVideo.author,
+      channelId: currentVideo.channelId || '',
+      avatar: currentVideo.channelAvatar || '',
+      subscribers: currentVideo.subscribers || ''
+    });
   });
 
   btnLike.addEventListener('click', () => {
@@ -1512,11 +1809,14 @@
   const params = new URLSearchParams(window.location.search);
   const initV = extractVideoId(params.get('v') || '');
   const initList = extractPlaylistId(params.get('list') || '');
+  const initCh = (params.get('c') || '').trim();
   const initQ = params.get('q') || '';
   if (initList && !initV) {
     importYoutubePlaylist(initList, '');
   } else if (initV) {
     openVideo(initV, { keepQueue: false });
+  } else if (initCh) {
+    openChannel(initCh, '', 'all');
   } else if (initQ) {
     searchInput.value = initQ;
     runSearch(initQ);

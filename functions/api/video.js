@@ -29,6 +29,7 @@ export async function onRequestGet(context) {
     let title = '';
     let author = '';
     let channelId = '';
+    let channelAvatar = '';
     let subscribers = '';
     let views = '';
     let published = '';
@@ -48,6 +49,10 @@ export async function onRequestGet(context) {
         if (!author && owner) author = textOf(owner.title);
         if (!channelId && owner?.navigationEndpoint?.browseEndpoint?.browseId) {
           channelId = owner.navigationEndpoint.browseEndpoint.browseId;
+        }
+        if (!channelAvatar && owner?.thumbnail?.thumbnails?.length) {
+          const ts = owner.thumbnail.thumbnails;
+          channelAvatar = ts[ts.length - 1]?.url || '';
         }
         if (!subscribers && owner) subscribers = textOf(owner.subscriberCountText);
         if (!description && s.attributedDescription?.content) description = s.attributedDescription.content;
@@ -69,6 +74,7 @@ export async function onRequestGet(context) {
         title: title || `Video ${id}`,
         author: author || 'YouTube',
         channelId,
+        channelAvatar,
         subscribers,
         views,
         published,

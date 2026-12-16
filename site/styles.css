@@ -216,6 +216,72 @@ nav.suite a.on { background: rgba(255,59,92,.18); color: #ff7a59; border: 1px so
 .vmeta { font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .vfoot { display: flex; gap: 6px; margin-top: 6px; }
 
+/* Channel Search Card, Channel Page Banner & Subscriptions Strip */
+.channel-card {
+  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 16px; display: flex; flex-direction: column; align-items: center; text-align: center;
+  gap: 10px; cursor: pointer; transition: transform .15s, border-color .15s;
+}
+.channel-card:hover { transform: translateY(-2px); border-color: rgba(255,107,53,.55); }
+.channel-card-avatar {
+  width: 78px; height: 78px; border-radius: 50%; object-fit: cover;
+  border: 2px solid var(--border); background: #101420;
+}
+.channel-card-name { font-weight: 800; font-size: 15px; color: #fff; }
+.channel-card-meta { font-size: 12px; color: var(--muted); }
+.channel-card-desc {
+  font-size: 12px; color: #a7b1ca; line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  min-height: 34px;
+}
+.channel-card-acts { display: flex; gap: 6px; margin-top: 2px; }
+
+.channel-banner {
+  display: none; background: var(--bg-2); border: 1px solid var(--border);
+  border-radius: 16px; padding: 18px; margin-bottom: 16px;
+}
+.channel-banner.open { display: block; }
+.ch-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.ch-avatar {
+  width: 78px; height: 78px; border-radius: 50%; object-fit: cover;
+  border: 2px solid rgba(255,107,53,.5); background: #101420; flex-shrink: 0;
+}
+.ch-info { flex: 1; min-width: 200px; }
+.ch-info h2 { margin: 0 0 4px; font-size: 20px; }
+.ch-meta { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+.ch-desc {
+  margin: 0; font-size: 12.5px; color: #b7c0d8; line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.ch-acts { display: flex; gap: 8px; align-items: center; }
+.ch-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+.subs-strip {
+  display: none; gap: 8px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 12px;
+  scrollbar-width: none; align-items: center;
+}
+.subs-strip.open { display: flex; }
+.subs-strip::-webkit-scrollbar { display: none; }
+.sub-pill {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px 6px 7px;
+  border-radius: 999px; background: var(--panel); border: 1px solid var(--border);
+  color: #dbe2f2; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  flex-shrink: 0; transition: border-color .14s, background .14s;
+}
+.sub-pill:hover { border-color: rgba(255,107,53,.55); }
+.sub-pill.active { background: var(--accent); border-color: transparent; color: #fff; }
+.sub-pill img, .sub-pill .sub-pill-av {
+  width: 22px; height: 22px; border-radius: 50%; object-fit: cover;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: linear-gradient(135deg, #ff3b5c, #ff8c38); color: #fff; font-size: 11px; font-weight: 800;
+}
+.sub-pill .sub-unsub {
+  margin-left: 2px; border: none; background: rgba(255,255,255,.12); color: inherit;
+  width: 18px; height: 18px; border-radius: 50%; font-size: 10px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.sub-pill .sub-unsub:hover { background: #ef4444; color: #fff; }
+
 /* Channel Subscription Card */
 .sub-card {
   background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px;

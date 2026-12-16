@@ -176,6 +176,7 @@
             <button type="button" class="chip" data-qfilter="upload:today">📅 Hôm nay</button>
             <button type="button" class="chip" data-qfilter="upload:week">🗓 Tuần này</button>
             <button type="button" class="chip" data-qfilter="type:live">🔴 Trực tiếp</button>
+            <button type="button" class="chip" data-qfilter="type:channel">📺 Kênh</button>
             <button type="button" class="chip" data-qfilter="duration:long">⏱ Trên 20 phút</button>
             <button type="button" class="chip" data-qfilter="sort:views">👁 Xem nhiều nhất</button>
             <button type="button" class="chip" data-qfilter="type:playlist">📑 Playlist</button>
@@ -198,6 +199,7 @@
               <h4>Loại</h4>
               <button type="button" class="fopt active" data-fgroup="type" data-fval="">Tất cả</button>
               <button type="button" class="fopt" data-fgroup="type" data-fval="video">Video</button>
+              <button type="button" class="fopt" data-fgroup="type" data-fval="channel">Kênh</button>
               <button type="button" class="fopt" data-fgroup="type" data-fval="live">Phát trực tiếp</button>
               <button type="button" class="fopt" data-fgroup="type" data-fval="playlist">Danh sách phát</button>
             </div>
@@ -221,6 +223,30 @@
             <button type="button" class="btn sm primary" id="btnCloseFilterPanel">Áp dụng &amp; Đóng</button>
           </div>
         </div>
+
+        <!-- Header Trang Kênh (hiện khi mở 1 kênh cụ thể) -->
+        <div class="channel-banner" id="channelBanner">
+          <div class="ch-head">
+            <img class="ch-avatar" id="chAvatar" src="icon.svg" alt="" />
+            <div class="ch-info">
+              <h2 id="chName">Đang tải kênh…</h2>
+              <div class="ch-meta" id="chMeta"></div>
+              <p class="ch-desc" id="chDesc"></p>
+            </div>
+            <div class="ch-acts">
+              <button type="button" class="btn primary" id="btnChSubscribe">🔔 Đăng ký</button>
+            </div>
+          </div>
+          <div class="ch-tabs" id="chTabs">
+            <button type="button" class="chip active" data-chtab="all">🆕 Mới nhất</button>
+            <button type="button" class="chip" data-chtab="videos">🎬 Video</button>
+            <button type="button" class="chip" data-chtab="live">🔴 Phát trực tiếp</button>
+            <button type="button" class="chip" data-chtab="playlists">📑 Danh sách phát</button>
+          </div>
+        </div>
+
+        <!-- Thanh avatar các kênh đã đăng ký (hiện trong tab Kênh đăng ký) -->
+        <div class="subs-strip" id="subsStrip"></div>
 
         <div class="grid" id="videoGrid">
           <div class="state-box" style="grid-column:1/-1;">Đang tải danh sách video…</div>

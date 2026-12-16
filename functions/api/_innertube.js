@@ -82,6 +82,24 @@ export function encodeYoutubeSearchParams({ upload = '', type = '', duration = '
   return btoa(bin);
 }
 
+export function extractChannelId(raw) {
+  const s = String(raw || '').trim();
+  if (/^UC[A-Za-z0-9_-]{20,}$/.test(s)) return s;
+  try {
+    const u = new URL(s);
+    const m = u.pathname.match(/\/channel\/(UC[A-Za-z0-9_-]{20,})/);
+    if (m) return m[1];
+  } catch (_) {}
+  return '';
+}
+
+function normalizeUrl(u) {
+  const s = String(u || '').trim();
+  if (!s) return '';
+  if (s.startsWith('//')) return 'https:' + s;
+  return s;
+}
+
 function textOf(node) {
   if (!node) return '';
   if (typeof node === 'string') return node;
@@ -97,24 +115,54 @@ export function extractVideosFromInnertube(root, limit = 24) {
 
   function pushItem(item) {
     if (!item || !item.id || !item.title || seen.has(item.id)) return;
-    if (!item.isPlaylist && item.id.length !== 11) return;
+    if (!item.isPlaylist && !item.isChannel && item.id.length !== 11) return;
     seen.add(item.id);
     out.push({
       id: item.id,
       title: item.title.trim(),
       author: (item.author || '').trim(),
+      channelId: (item.channelId || '').trim(),
+      handle: (item.handle || '').trim(),
+      subscribers: (item.subscribers || '').trim(),
+      description: (item.description || '').trim(),
       duration: (item.duration || '').trim(),
       views: (item.views || '').trim(),
       published: (item.published || '').trim(),
       isLive: !!item.isLive,
       isPlaylist: !!item.isPlaylist,
+      isChannel: !!item.isChannel,
       videoCount: item.videoCount || '',
-      thumb: item.thumb || `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`
+      thumb: normalizeUrl(item.thumb) || (item.isChannel ? '' : `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`)
     });
   }
 
   (function walk(o) {
     if (!o || typeof o !== 'object' || out.length >= limit) return;
+
+    if (o.channelRenderer && o.channelRenderer.channelId) {
+      const c = o.channelRenderer;
+      const thumbs = c.thumbnail?.thumbnails || [];
+      const thumb = thumbs.length ? (thumbs[thumbs.length - 1]?.url || '') : '';
+      const subA = textOf(c.subscriberCountText);
+      const subB = textOf(c.videoCountText);
+      let handle = '';
+      let subscribers = '';
+      if (subA.startsWith('@')) { handle = subA; subscribers = subB; }
+      else if (subB.startsWith('@')) { handle = subB; subscribers = subA; }
+      else { subscribers = subA || subB; }
+      pushItem({
+        id: c.channelId,
+        channelId: c.channelId,
+        title: textOf(c.title),
+        author: textOf(c.title),
+        handle,
+        subscribers,
+        description: textOf(c.descriptionSnippet),
+        isChannel: true,
+        thumb
+      });
+      return;
+    }
 
     if (o.playlistRenderer && o.playlistRenderer.playlistId) {
       const p = o.playlistRenderer;
@@ -145,10 +193,13 @@ export function extractVideosFromInnertube(root, limit = 24) {
       const v = o.videoRenderer;
       const dur = textOf(v.lengthText);
       const isLive = !dur && JSON.stringify(v.badges || []).includes('LIVE');
+      const ownerRun = v.ownerText?.runs?.[0] || v.longBylineText?.runs?.[0] || v.shortBylineText?.runs?.[0];
+      const channelId = ownerRun?.navigationEndpoint?.browseEndpoint?.browseId || '';
       pushItem({
         id: v.videoId,
         title: textOf(v.title),
         author: textOf(v.ownerText) || textOf(v.longBylineText) || textOf(v.shortBylineText),
+        channelId,
         duration: isLive ? 'TRỰC TIẾP' : dur,
         views: textOf(v.shortViewCountText) || textOf(v.viewCountText),
         published: textOf(v.publishedTimeText),
@@ -176,9 +227,18 @@ export function extractVideosFromInnertube(root, limit = 24) {
         || Boolean(m.contentImage?.collectionThumbnailViewModel);
       const meta = m.metadata?.lockupMetadataViewModel;
       const rows = meta?.metadata?.contentMetadataViewModel?.metadataRows || [];
-      const author = rows[0]?.metadataParts?.[0]?.text?.content || '';
-      const views = isPlaylist ? '' : (rows[1]?.metadataParts?.[0]?.text?.content || '');
-      const published = isPlaylist ? '' : (rows[1]?.metadataParts?.[1]?.text?.content || '');
+      let author = '';
+      let views = '';
+      let published = '';
+      if (!isPlaylist && rows.length === 1) {
+        const parts = rows[0]?.metadataParts || [];
+        views = parts[0]?.text?.content || '';
+        published = parts[1]?.text?.content || '';
+      } else {
+        author = rows[0]?.metadataParts?.[0]?.text?.content || '';
+        views = isPlaylist ? '' : (rows[1]?.metadataParts?.[0]?.text?.content || '');
+        published = isPlaylist ? '' : (rows[1]?.metadataParts?.[1]?.text?.content || '');
+      }
       const thumbVm = m.contentImage?.collectionThumbnailViewModel?.primaryThumbnail?.thumbnailViewModel
         || m.contentImage?.thumbnailViewModel;
       const sources = thumbVm?.image?.sources || [];
