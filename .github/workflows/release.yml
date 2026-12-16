@@ -1,4 +1,4 @@
-name: Build & Release BiiPod TV APK
+name: Build & Release BiiPod (Android TV · Linux · Windows)
 
 on:
   push:
@@ -14,13 +14,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - name: Cài JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
       - name: Chuẩn bị Gradle Cache & Keystore
         run: |
           chmod +x gradlew
@@ -31,10 +29,8 @@ jobs:
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
-
       - name: Build BiiPod TV Release APK
         run: ./gradlew :app:assembleRelease --no-daemon
-
       - name: Đổi tên APK theo phiên bản
         run: |
           VER="$(tr -d '[:space:]' < VERSION)"
@@ -43,14 +39,59 @@ jobs:
           fi
           mkdir -p release-out
           cp app/build/outputs/apk/release/app-release.apk "release-out/BiiPod-TV-v${VER}.apk"
-
       - uses: actions/upload-artifact@v4
         with:
           name: biipod-tv-apk
           path: release-out/BiiPod-TV-*.apk
 
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài công cụ kiểm định & đóng gói
+        run: sudo apt-get update && sudo apt-get install -y desktop-file-utils python3-gi gir1.2-gtk-3.0 gir1.2-webkit2-4.1
+      - name: Kiểm thử BiiPod Desktop (Linux)
+        run: |
+          python3 -W error -m py_compile desktop/linux/biipod_desktop.py tests/test_desktop.py
+          python3 -m unittest discover -s tests -v
+      - name: Đóng gói .deb (Ubuntu / Mint / Debian)
+        env:
+          BIIPOD_VERSION: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}
+        run: |
+          VER="${BIIPOD_VERSION#v}"
+          if [ -n "$VER" ]; then
+            BIIPOD_VERSION="$VER" bash packaging/linux/build-deb.sh
+          else
+            bash packaging/linux/build-deb.sh
+          fi
+          dpkg-deb --info dist/biipod_*.deb
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biipod-linux-deb
+          path: dist/biipod_*.deb
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Biên dịch & Đóng gói Windows (.exe & Portable .zip)
+        shell: pwsh
+        run: |
+          $ver = "${{ github.ref_name }}"
+          if ($ver.StartsWith("v")) {
+            .\scripts\build-windows.ps1 -Version $ver.Substring(1)
+          } else {
+            .\scripts\build-windows.ps1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: biipod-windows-installer
+          path: |
+            dist/BiiPod-Setup-*.exe
+            dist/BiiPod-Portable-*.zip
+
   release:
-    needs: [android-tv]
+    needs: [android-tv, linux, windows]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -58,11 +99,13 @@ jobs:
         with:
           path: release-files
           merge-multiple: true
-
-      - name: Xuất bản GitHub Release (Android TV Box APK)
+      - name: Xuất bản GitHub Release (Android TV · Windows · Linux)
         uses: softprops/action-gh-release@v2
         with:
           files: release-files/*
           body: |
-            ## BiiPod TV — Trình phát YouTube không quảng cáo cho Android TV Box (MIT)
-            - **Android TV Box (Android 5.0+):** Tải `BiiPod-TV-*.apk` (hoặc bấm **🔄 Cập nhật** trực tiếp trong app BiiPod trên TV Box).
+            ## BiiPod Đa Nền Tảng — Xem video trực tuyến không quảng cáo (MIT)
+            - **Xem trực tiếp trên Web / iOS & Android PWA:** https://biipod.pages.dev
+            - **Windows 10/11 (64-bit):** `BiiPod-Setup-*.exe` hoặc `BiiPod-Portable-*-win64.zip`
+            - **Ubuntu / Linux Mint / Debian:** `biipod_*_amd64.deb`
+            - **Android TV Box (Android 5.0+):** `BiiPod-TV-*.apk` (hoặc bấm **🔄 Cập nhật** ngay trên TV Box).

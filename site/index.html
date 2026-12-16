@@ -3,53 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>BiiPod TV — Tải APK cho Android TV Box</title>
-  <style>
-    * { box-sizing: border-box; }
-    body {
-      margin: 0; min-height: 100vh; display: flex; flex-direction: column;
-      background: radial-gradient(760px 380px at 50% -10%, rgba(255, 90, 54, .16), transparent 70%), #0d0e14;
-      color: #f5f7fc; font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-    }
-    nav.suite {
-      display: flex; justify-content: center; gap: 18px; padding: 12px 16px;
-      border-bottom: 1px solid #1f2434; font-size: 13px; background: rgba(13,14,20,.85);
-    }
-    nav.suite a { color: #9ea6bc; text-decoration: none; font-weight: 600; }
-    nav.suite a:hover, nav.suite a.on { color: #ff6b4a; }
-    .stage {
-      flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 18px;
-    }
-    .card {
-      width: 100%; max-width: 560px; background: #171a24; border: 1px solid #2a2f42;
-      border-radius: 20px; padding: 34px 28px; text-align: center;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, .45);
-    }
-    .badge {
-      display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px;
-      border-radius: 999px; background: rgba(255, 90, 54, .14); color: #ff7a59;
-      font-size: 13px; font-weight: 700; margin-bottom: 16px;
-    }
-    h1 { margin: 0 0 10px; font-size: 32px; letter-spacing: -0.5px; }
-    p.sub { margin: 0 0 26px; color: #9ea6bc; font-size: 15px; line-height: 1.55; }
-    .btn {
-      display: inline-block; width: 100%; padding: 15px 22px; border-radius: 14px;
-      background: linear-gradient(135deg, #ff3b5c, #ff6b35); color: #fff;
-      font-size: 17px; font-weight: 700; text-decoration: none;
-      box-shadow: 0 12px 28px rgba(255, 90, 54, .32);
-    }
-    .btn:hover { filter: brightness(1.07); }
-    .meta {
-      margin-top: 18px; display: flex; justify-content: center; flex-wrap: wrap;
-      gap: 14px; font-size: 13px; color: #9ea6bc;
-    }
-    .notes {
-      margin-top: 22px; padding: 14px 16px; border-radius: 12px;
-      background: #0d0e14; border: 1px solid #262b3d; text-align: left;
-      font-size: 13.5px; color: #c8d0e4; line-height: 1.55;
-    }
-    code { color: #ff8c6b; }
-  </style>
+  <title>BiiPod — Xem video trực tuyến không quảng cáo · Đa nền tảng</title>
+  <meta name="theme-color" content="#ff3b5c" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <nav class="suite" aria-label="Bộ công cụ Pod">
@@ -59,36 +17,110 @@
     <a href="https://pod-browser.pages.dev">Pod</a>
     <a href="https://convertpod.pages.dev">ConvertPod</a>
     <a href="https://linkpod.pages.dev">LinkPod</a>
-    <a class="on" href="index.html">BiiPod TV</a>
+    <a class="on" href="index.html">BiiPod</a>
   </nav>
-  <div class="stage">
-    <main class="card">
-      <div class="badge" id="verBadge">BiiPod TV · Đang tải thông tin…</div>
-      <h1>BiiPod cho Android TV Box</h1>
-      <p class="sub">Xem YouTube không quảng cáo tối ưu cho Android TV Box RAM 1–2GB. Chạy trực tiếp không cần PC, điều khiển mượt bằng Remote và tự cập nhật 1 chạm.</p>
-      <a class="btn" id="dlBtn" href="BiiPod-TV-latest.apk">⬇ Tải BiiPod TV (.apk)</a>
-      <div class="meta">
-        <span>Android 5.0+ (API 21)</span>
-        <span>·</span>
-        <span>~4 MB</span>
-        <span>·</span>
-        <span>H.264 / 720p–4K</span>
-      </div>
-      <div class="notes" id="notesBox">
-        <strong>Cập nhật 1 chạm trên TV Box:</strong><br />
-        Mở ứng dụng BiiPod trên TV Box → bấm <strong>🔄 Cập nhật</strong> để tự động tải và cài phiên bản mới nhất từ <code>biipod.pages.dev</code>.
-      </div>
+
+  <header class="topbar">
+    <a class="brand" href="index.html" id="brandHome">
+      <img src="icon.svg" alt="BiiPod" width="30" height="30" />
+      <span>BiiPod<small>WEB</small></span>
+    </a>
+
+    <form class="search-form" id="searchForm">
+      <input type="search" id="searchInput" placeholder="Tìm video, kênh hoặc dán thẳng link YouTube…" autocomplete="off" />
+      <button type="submit">🔍 Tìm</button>
+    </form>
+
+    <div class="top-actions">
+      <button type="button" class="btn ghost hide-xs" id="btnServerCfg" title="Cấu hình Server riêng / LAN">⚙ Server</button>
+      <a class="btn primary" href="download.html">⬇ Tải ứng dụng</a>
+    </div>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="Điều hướng BiiPod">
+      <button type="button" class="side-btn active" data-nav="home">🔥 Khám phá</button>
+      <button type="button" class="side-btn" data-nav="history">🕒 Đã xem</button>
+      <button type="button" class="side-btn" data-nav="watchlater">📌 Xem sau</button>
+      <button type="button" class="side-btn" data-nav="liked">❤️ Đã thích</button>
+
+      <div class="side-sec">Ứng dụng đa nền tảng</div>
+      <a class="side-btn" href="download.html#windows">🪟 Windows (.exe)</a>
+      <a class="side-btn" href="download.html#linux">🐧 Linux (.deb)</a>
+      <a class="side-btn" href="download.html#tv">📺 Android TV (.apk)</a>
+      <a class="side-btn" href="download.html#mobile">📱 Mobile / iOS PWA</a>
+      <button type="button" class="side-btn" id="btnInstallPwa" style="display:none;">📲 Cài BiiPod PWA</button>
+    </aside>
+
+    <main class="main">
+      <!-- Watch Stage (hiện khi đang xem 1 video) -->
+      <section class="watch-stage" id="watchStage" aria-label="Trình phát video BiiPod">
+        <div>
+          <div class="player-frame" id="playerFrame"></div>
+          <h1 class="watch-title" id="watchTitle">Đang tải video…</h1>
+          <div class="watch-bar">
+            <div class="watch-author">
+              <strong id="watchAuthor">YouTube</strong>
+              <span id="watchMeta"></span>
+            </div>
+            <div class="watch-btns">
+              <button type="button" class="btn ghost" id="btnLike">❤️ Thích</button>
+              <button type="button" class="btn ghost" id="btnWatchLater">📌 Xem sau</button>
+              <button type="button" class="btn ghost" id="btnSendLinkPod">⬇ Tải qua LinkPod</button>
+              <button type="button" class="btn ghost" id="btnTheater">🎬 Rạp phim</button>
+              <button type="button" class="btn ghost" id="btnCopyUrl">📋 Link</button>
+              <button type="button" class="btn ghost" id="btnBackFeed">← Danh sách</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="related-col">
+          <h3>Video liên quan</h3>
+          <div class="rel-list" id="relatedList">
+            <div class="state-box" style="padding:20px;">Đang tải gợi ý…</div>
+          </div>
+        </aside>
+      </section>
+
+      <!-- Feed Section -->
+      <section id="feedSection">
+        <div class="chips" id="catChips">
+          <button type="button" class="chip active" data-cat="all">🔥 Thịnh hành</button>
+          <button type="button" class="chip" data-cat="music">🎵 Âm nhạc</button>
+          <button type="button" class="chip" data-cat="tech">💻 Công nghệ</button>
+          <button type="button" class="chip" data-cat="gaming">🎮 Gaming</button>
+          <button type="button" class="chip" data-cat="movies">🎬 Phim &amp; Giải trí</button>
+          <button type="button" class="chip" data-cat="news">📰 Tin tức</button>
+          <button type="button" class="chip" data-cat="edu">📚 Học tập</button>
+        </div>
+
+        <div class="section-bar">
+          <h2 id="feedHeading">Video thịnh hành hôm nay</h2>
+          <span class="hint" id="feedHint">Trực tiếp không cần đăng nhập · Lưu thư viện cục bộ</span>
+        </div>
+
+        <div class="grid" id="videoGrid">
+          <div class="state-box">Đang tải danh sách video…</div>
+        </div>
+      </section>
     </main>
   </div>
-  <script>
-    fetch('update.json?t=' + Date.now())
-      .then(r => r.json())
-      .then(d => {
-        if (d.version) document.getElementById('verBadge').textContent = 'BiiPod TV · v' + d.version + (d.versionCode ? ' (build ' + d.versionCode + ')' : '');
-        if (d.apkUrl) document.getElementById('dlBtn').href = d.apkUrl;
-        if (d.notes) document.getElementById('notesBox').innerHTML = '<strong>Ghi chú bản v' + d.version + ':</strong><br/>' + d.notes;
-      })
-      .catch(() => {});
-  </script>
+
+  <!-- Modal Cấu hình Server riêng (tùy chọn VPS / LAN) -->
+  <div class="modal-bg" id="serverModal">
+    <div class="modal">
+      <h3>⚙ Nguồn phát BiiPod</h3>
+      <p>Mặc định BiiPod Web tự lấy danh sách qua Cloudflare Edge (0đ server) và phát sạch. Nếu bạn có <strong>Server ViTube / BiiPod LAN</strong> hoặc VPS riêng, dán địa chỉ vào bên dưới để phát trực tiếp không qua nhúng:</p>
+      <input type="url" id="serverUrlInput" placeholder="Để trống = dùng mặc định (hoặc nhập http://192.168.1.x:3000)" />
+      <div class="modal-foot">
+        <button type="button" class="btn ghost" id="btnCloseModal">Đóng</button>
+        <button type="button" class="btn primary" id="btnSaveServer">Lưu cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="app.js"></script>
 </body>
 </html>

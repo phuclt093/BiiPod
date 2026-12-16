@@ -1,0 +1,25 @@
+{
+  "version": "1.2.0",
+  "tag_name": "v1.2.0",
+  "html_url": "https://github.com/phuclt093/BiiPod/releases/tag/v1.2.0",
+  "notes": "BiiPod Đa Nền Tảng v1.2.0: Ra mắt Web Player & PWA trực tiếp trên biipod.pages.dev cùng ứng dụng Desktop chặn quảng cáo gốc cho Windows (.exe / Portable .zip) và Linux (.deb) kèm Picture-in-Picture.",
+  "published_at": "2026-12-16T02:15:00Z",
+  "assets": [
+    {
+      "name": "BiiPod-Setup-1.2.0.exe",
+      "browser_download_url": "https://github.com/phuclt093/BiiPod/releases/download/v1.2.0/BiiPod-Setup-1.2.0.exe"
+    },
+    {
+      "name": "BiiPod-Portable-1.2.0-win64.zip",
+      "browser_download_url": "https://github.com/phuclt093/BiiPod/releases/download/v1.2.0/BiiPod-Portable-1.2.0-win64.zip"
+    },
+    {
+      "name": "biipod_1.2.0_amd64.deb",
+      "browser_download_url": "https://github.com/phuclt093/BiiPod/releases/download/v1.2.0/biipod_1.2.0_amd64.deb"
+    },
+    {
+      "name": "BiiPod-TV-v1.2.0.apk",
+      "browser_download_url": "https://github.com/phuclt093/BiiPod/releases/download/v1.2.0/BiiPod-TV-v1.2.0.apk"
+    }
+  ]
+}

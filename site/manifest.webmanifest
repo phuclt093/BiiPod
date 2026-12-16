@@ -1,0 +1,17 @@
+{
+  "name": "BiiPod — Nền tảng xem video trực tuyến không quảng cáo",
+  "short_name": "BiiPod",
+  "start_url": "/index.html",
+  "display": "standalone",
+  "background_color": "#0b0d14",
+  "theme_color": "#ff3b5c",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

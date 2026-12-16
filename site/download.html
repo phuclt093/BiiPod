@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tải BiiPod — Android TV, Windows, Linux &amp; Mobile PWA</title>
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <nav class="suite" aria-label="Bộ công cụ Pod">
+    <a href="https://offitpod.pages.dev">OffitPod</a>
+    <a href="https://snappod.pages.dev">SnapPod</a>
+    <a href="https://keypod.pages.dev">KeyPod</a>
+    <a href="https://pod-browser.pages.dev">Pod</a>
+    <a href="https://convertpod.pages.dev">ConvertPod</a>
+    <a href="https://linkpod.pages.dev">LinkPod</a>
+    <a class="on" href="index.html">BiiPod</a>
+  </nav>
+
+  <header class="topbar">
+    <a class="brand" href="index.html">
+      <img src="icon.svg" alt="BiiPod" width="30" height="30" />
+      <span>BiiPod<small>DOWNLOAD</small></span>
+    </a>
+    <div class="top-actions">
+      <a class="btn ghost" href="index.html">▶ Xem ngay trên Web</a>
+    </div>
+  </header>
+
+  <main class="dl-wrap">
+    <section class="dl-hero">
+      <span class="badge-pill">🎬 BiiPod Đa Nền Tảng · Miễn phí &amp; Không quảng cáo</span>
+      <h1>Tải BiiPod cho mọi thiết bị của bạn</h1>
+      <p>Xem mượt trên Web, cài làm ứng dụng Desktop siêu nhẹ cho Windows &amp; Linux (tích hợp sẵn chặn quảng cáo tầng mạng &amp; Hình trong hình), hoặc cài APK cho Android TV Box.</p>
+    </section>
+
+    <div class="dl-grid">
+      <article class="dl-card" id="windows">
+        <h3>🪟 Windows (.exe)</h3>
+        <p>Bộ cài <code>BiiPod-Setup-1.2.0.exe</code> (~2.2 MB) dùng WebView2 có sẵn trên Win 10/11. Tích hợp chặn quảng cáo gốc, Picture-in-Picture (<code>Ctrl+Shift+P</code>) và tự cập nhật.</p>
+        <a class="btn primary" href="https://github.com/phuclt093/BiiPod/releases/download/v1.2.0/BiiPod-Setup-1.2.0.exe">⬇ Tải bản Windows (.exe)</a>
+        <a class="btn ghost" href="https://github.com/phuclt093/BiiPod/releases/download/v1.2.0/BiiPod-Portable-1.2.0-win64.zip">Bản Portable (.zip)</a>
+      </article>
+
+      <article class="dl-card" id="linux">
+        <h3>🐧 Linux (.deb)</h3>
+        <p>Gói <code>biipod_1.2.0_amd64.deb</code> (~20 KB) cho Ubuntu, Linux Mint, Debian. Dùng WebKitGTK 4.1 siêu nhẹ, tích hợp Content Blocker chặn quảng cáo &amp; PiP nổi Always-on-Top.</p>
+        <a class="btn primary" href="https://github.com/phuclt093/BiiPod/releases/download/v1.2.0/biipod_1.2.0_amd64.deb">⬇ Tải bản Linux (.deb)</a>
+      </article>
+
+      <article class="dl-card" id="tv">
+        <h3>📺 Android TV Box (.apk)</h3>
+        <p id="tvDesc">Ứng dụng gốc Kotlin + ExoPlayer tối ưu cho TV Box RAM 1–2GB, điều khiển bằng Remote, tự cập nhật 1 chạm qua <code>biipod.pages.dev</code>.</p>
+        <a class="btn primary" id="tvApkBtn" href="BiiPod-TV-latest.apk">⬇ Tải BiiPod TV (.apk)</a>
+      </article>
+
+      <article class="dl-card" id="mobile">
+        <h3>📱 iPhone / iPad &amp; Android</h3>
+        <p>Mở thẳng <strong>BiiPod Web</strong> và thêm vào màn hình chính (PWA) để chạy toàn màn hình như app thật mà không tốn bộ nhớ máy. Trên Android cũng có thể cài file <code>.apk</code>.</p>
+        <a class="btn primary" href="index.html">▶ Mở BiiPod Web / PWA</a>
+      </article>
+    </div>
+
+    <section class="dl-note">
+      <strong>Hướng dẫn cài nhanh:</strong><br />
+      • <strong>Linux (.deb):</strong> Nhấp đúp file tải về hoặc chạy lệnh:
+      <pre>sudo apt install ./biipod_1.2.0_amd64.deb
+biipod</pre>
+      • <strong>iPhone / iPad (Safari):</strong> Mở <code>https://biipod.pages.dev</code> → bấm nút <strong>Chia sẻ (Share)</strong> → chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.<br />
+      • <strong>Android TV Box:</strong> Chép file <code>BiiPod-TV-latest.apk</code> vào USB hoặc dùng <code>adb install -r BiiPod-TV-latest.apk</code>. Các bản TV Box đã cài chỉ cần bấm <strong>🔄 Cập nhật</strong> ngay trong ứng dụng.
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var ua = navigator.userAgent || '';
+      if (/Windows/i.test(ua)) document.getElementById('windows').classList.add('preferred');
+      else if (/Android.*TV|AFT|BRAVIA|SHIELD/i.test(ua)) document.getElementById('tv').classList.add('preferred');
+      else if (/Android|iPhone|iPad/i.test(ua)) document.getElementById('mobile').classList.add('preferred');
+      else if (/Linux/i.test(ua)) document.getElementById('linux').classList.add('preferred');
+
+      fetch('update.json?t=' + Date.now())
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+          if (d && d.version) {
+            document.getElementById('tvApkBtn').textContent = '⬇ Tải BiiPod TV v' + d.version + ' (.apk)';
+          }
+          if (d && d.apkUrl) document.getElementById('tvApkBtn').href = d.apkUrl;
+        })
+        .catch(function () {});
+    })();
+  </script>
+</body>
+</html>

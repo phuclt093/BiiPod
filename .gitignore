@@ -5,6 +5,11 @@ local.properties
 *.iml
 .idea/
 dist/
+build-win/
+desktop/windows/bin/
+desktop/windows/obj/
+__pycache__/
+*.py[cod]
 .env
 .env.*
 .wrangler/
