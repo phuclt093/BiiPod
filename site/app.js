@@ -88,6 +88,7 @@
   let currentCat = 'all';
   let currentNav = 'home';
   let lastSearchQuery = '';
+  let isSearchMode = false;
   let searchFilters = { upload: '', type: '', duration: '', sort: '' };
   let preserveNextSearchFilter = false;
   let activePlaylistViewId = null;
@@ -1192,13 +1193,27 @@
     if (filterPanel) filterPanel.classList.remove('open');
   }
 
+  function applyActiveFilters() {
+    const typed = (searchInput && searchInput.value || '').trim();
+    if (isSearchMode && lastSearchQuery) {
+      runSearch(lastSearchQuery, true);
+    } else if (typed) {
+      runSearch(typed, true);
+    } else {
+      loadTrending(currentCat);
+    }
+  }
+
   async function loadTrending(cat) {
     currentCat = cat || 'all';
-    hideSearchFilters();
+    isSearchMode = false;
     hideChannelAndSubsUi();
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     catChips.style.display = 'flex';
     feedActions.innerHTML = '';
+    if (filterBar) filterBar.classList.add('open');
+    syncFilterUi();
+
     const labels = {
       all: 'Video thịnh hành hôm nay',
       music: 'Âm nhạc nổi bật',
@@ -1208,14 +1223,22 @@
       news: 'Tin tức mới nhất',
       edu: 'Kiến thức & Học tập'
     };
+    const activeCnt = countActiveFilters();
     feedHeading.textContent = labels[currentCat] || 'Khám phá';
-    feedHint.textContent = 'Phím tắt: / tìm kiếm · I thu nhỏ PiP · T rạp phim';
+    feedHint.textContent = activeCnt > 0
+      ? `Đang áp dụng ${activeCnt} bộ lọc · Phím tắt: / tìm kiếm · I thu nhỏ PiP`
+      : 'Phím tắt: / tìm kiếm · I thu nhỏ PiP · T rạp phim';
     videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tải danh sách video…</div>';
 
     try {
-      const r = await fetch(`/api/trending?cat=${encodeURIComponent(currentCat)}`);
+      const qs = new URLSearchParams({ cat: currentCat });
+      if (searchFilters.upload) qs.set('upload', searchFilters.upload);
+      if (searchFilters.type) qs.set('type', searchFilters.type);
+      if (searchFilters.duration) qs.set('duration', searchFilters.duration);
+      if (searchFilters.sort) qs.set('sort', searchFilters.sort);
+      const r = await fetch(`/api/trending?${qs.toString()}`);
       const d = await r.json();
-      renderGrid((d && d.items) || [], 'Không tải được danh sách. Thử tìm kiếm từ khóa bất kỳ ở thanh trên.');
+      renderGrid((d && d.items) || [], 'Không tìm thấy kết quả phù hợp với bộ lọc hiện tại.');
     } catch (_) {
       renderGrid([], 'Không kết nối được máy chủ BiiPod Edge.');
     }
@@ -1242,6 +1265,7 @@
     }
     preserveNextSearchFilter = false;
     lastSearchQuery = q;
+    isSearchMode = true;
     recordSearch(q);
     hideChannelAndSubsUi();
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
@@ -1519,7 +1543,7 @@
         if (g) searchFilters[g] = (searchFilters[g] === v) ? '' : v;
       }
       syncFilterUi();
-      if (lastSearchQuery) runSearch(lastSearchQuery, true);
+      applyActiveFilters();
     });
   });
 
@@ -1530,7 +1554,7 @@
       if (!g) return;
       searchFilters[g] = v;
       syncFilterUi();
-      if (lastSearchQuery) runSearch(lastSearchQuery, true);
+      applyActiveFilters();
     });
   });
 
@@ -1539,7 +1563,7 @@
     btnResetFilters.addEventListener('click', () => {
       searchFilters = { upload: '', type: '', duration: '', sort: '' };
       syncFilterUi();
-      if (lastSearchQuery) runSearch(lastSearchQuery, true);
+      applyActiveFilters();
     });
   }
 
