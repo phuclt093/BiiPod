@@ -89,6 +89,7 @@
   let currentNav = 'home';
   let lastSearchQuery = '';
   let isSearchMode = false;
+  let shownTrendingIds = [];
   let searchFilters = { upload: '', type: '', duration: '', sort: '' };
   let preserveNextSearchFilter = false;
   let activePlaylistViewId = null;
@@ -333,9 +334,17 @@
   }
 
   function renderGrid(items, emptyText, opts) {
-    videoGrid.innerHTML = '';
+    const append = Boolean(opts && opts.append);
+    if (!append) {
+      videoGrid.innerHTML = '';
+    } else {
+      const oldMore = videoGrid.querySelector('.load-more-row');
+      if (oldMore) oldMore.remove();
+    }
     if (!items || !items.length) {
-      videoGrid.innerHTML = `<div class="state-box" style="grid-column:1/-1;">${emptyText || 'Không tìm thấy video nào.'}</div>`;
+      if (!append) {
+        videoGrid.innerHTML = `<div class="state-box" style="grid-column:1/-1;">${emptyText || 'Không tìm thấy video nào.'}</div>`;
+      }
       return;
     }
     for (let i = 0; i < items.length; i++) {
@@ -1204,43 +1213,121 @@
     }
   }
 
-  async function loadTrending(cat) {
+  function pickRandomItems(arr, maxCount) {
+    if (!arr || !arr.length) return [];
+    const pool = arr.slice();
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return pool.slice(0, maxCount);
+  }
+
+  async function loadTrending(cat, opts = {}) {
+    const append = Boolean(opts && opts.append);
+    const excludeCurrent = Boolean((opts && opts.forceFresh) || append);
     currentCat = cat || 'all';
     isSearchMode = false;
-    hideChannelAndSubsUi();
-    if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
-    catChips.style.display = 'flex';
-    feedActions.innerHTML = '';
-    if (filterBar) filterBar.classList.add('open');
-    syncFilterUi();
 
-    const labels = {
-      all: 'Video thịnh hành hôm nay',
-      music: 'Âm nhạc nổi bật',
-      tech: 'Công nghệ & Lập trình',
-      gaming: 'Gaming & Esports',
-      movies: 'Phim & Giải trí',
-      news: 'Tin tức mới nhất',
-      edu: 'Kiến thức & Học tập'
-    };
-    const activeCnt = countActiveFilters();
-    feedHeading.textContent = labels[currentCat] || 'Khám phá';
-    feedHint.textContent = activeCnt > 0
-      ? `Đang áp dụng ${activeCnt} bộ lọc · Phím tắt: / tìm kiếm · I thu nhỏ PiP`
-      : 'Phím tắt: / tìm kiếm · I thu nhỏ PiP · T rạp phim';
-    videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tải danh sách video…</div>';
+    if (!append) {
+      hideChannelAndSubsUi();
+      if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
+      catChips.style.display = 'flex';
+      feedActions.innerHTML = '';
+      if (filterBar) filterBar.classList.add('open');
+      syncFilterUi();
+
+      const btnRefresh = document.createElement('button');
+      btnRefresh.type = 'button';
+      btnRefresh.className = 'btn sm ghost';
+      btnRefresh.textContent = '🔄 Đổi đề xuất';
+      btnRefresh.title = 'Tải loạt video đề xuất hoàn toàn mới';
+      btnRefresh.addEventListener('click', () => loadTrending(currentCat, { forceFresh: true }));
+      feedActions.appendChild(btnRefresh);
+
+      const labels = {
+        all: 'Khám phá & Đề xuất cho bạn',
+        music: 'Âm nhạc nổi bật',
+        tech: 'Công nghệ & Lập trình',
+        gaming: 'Gaming & Esports',
+        movies: 'Phim & Giải trí',
+        news: 'Tin tức mới nhất',
+        edu: 'Kiến thức & Học tập'
+      };
+      const activeCnt = countActiveFilters();
+      feedHeading.textContent = labels[currentCat] || 'Khám phá';
+      feedHint.textContent = activeCnt > 0
+        ? `Đang áp dụng ${activeCnt} bộ lọc · Phím tắt: / tìm kiếm · I thu nhỏ PiP`
+        : 'Đang làm mới đề xuất phù hợp với gu xem của bạn…';
+      videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang chọn lọc video đề xuất mới…</div>';
+    }
 
     try {
-      const qs = new URLSearchParams({ cat: currentCat });
+      const lib = loadLib();
+      const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const qs = new URLSearchParams({ cat: currentCat, nonce });
       if (searchFilters.upload) qs.set('upload', searchFilters.upload);
       if (searchFilters.type) qs.set('type', searchFilters.type);
       if (searchFilters.duration) qs.set('duration', searchFilters.duration);
       if (searchFilters.sort) qs.set('sort', searchFilters.sort);
+
+      // Gửi tín hiệu cá nhân hóa riêng tư từ hồ sơ trình duyệt (không lưu lên server)
+      const histAndLiked = [...(lib.liked || []).slice(0, 12), ...(lib.history || []).slice(0, 18)];
+      const seedIds = pickRandomItems([...new Set(histAndLiked.map((x) => x && x.id).filter(Boolean))], 3);
+      if (seedIds.length) qs.set('seeds', seedIds.join(','));
+
+      const subChIds = pickRandomItems([...new Set((lib.subs || []).map((s) => s && s.channelId).filter(Boolean))], 2);
+      if (subChIds.length) qs.set('ch', subChIds.join(','));
+
+      const recentSearches = (lib.searches || []).filter((s) => s && !/^https?:\/\//i.test(s)).slice(0, 8);
+      if (recentSearches.length) {
+        const pickedTopic = pickRandomItems(recentSearches, 1)[0];
+        if (pickedTopic) qs.set('topic', pickedTopic);
+      }
+
+      const excludeIds = [];
+      if (excludeCurrent) excludeIds.push(...shownTrendingIds.slice(-36));
+      excludeIds.push(...(lib.history || []).slice(0, 12).map((x) => x && x.id).filter(Boolean));
+      const uniqueExclude = [...new Set(excludeIds)].slice(0, 42);
+      if (uniqueExclude.length) qs.set('exclude', uniqueExclude.join(','));
+
       const r = await fetch(`/api/trending?${qs.toString()}`);
       const d = await r.json();
-      renderGrid((d && d.items) || [], 'Không tìm thấy kết quả phù hợp với bộ lọc hiện tại.');
+      const items = (d && d.items) || [];
+
+      if (!append) {
+        shownTrendingIds = items.map((x) => x.id);
+        const activeCnt = countActiveFilters();
+        if (activeCnt === 0) {
+          feedHint.textContent = (d && d.personalized)
+            ? '✨ Đề xuất cá nhân hóa theo video đã xem & kênh bạn đăng ký · Bấm “Đổi đề xuất” để làm mới bất cứ lúc nào'
+            : 'Video mới cập nhật trong tuần · Bấm “🔄 Đổi đề xuất” để xem thêm nội dung khác';
+        }
+      } else {
+        shownTrendingIds = [...shownTrendingIds, ...items.map((x) => x.id)].slice(-80);
+      }
+
+      renderGrid(items, 'Không tìm thấy kết quả phù hợp với bộ lọc hiện tại.', { append });
+
+      if (items.length >= 6) {
+        const moreRow = document.createElement('div');
+        moreRow.className = 'load-more-row';
+        moreRow.style.cssText = 'grid-column:1/-1;display:flex;justify-content:center;padding:12px 0 4px;';
+        const btnMore = document.createElement('button');
+        btnMore.type = 'button';
+        btnMore.className = 'btn ghost';
+        btnMore.textContent = '⬇ Tải thêm đề xuất mới';
+        btnMore.addEventListener('click', () => {
+          btnMore.disabled = true;
+          btnMore.textContent = 'Đang tải thêm đề xuất…';
+          loadTrending(currentCat, { append: true });
+        });
+        moreRow.appendChild(btnMore);
+        videoGrid.appendChild(moreRow);
+      }
     } catch (_) {
-      renderGrid([], 'Không kết nối được máy chủ BiiPod Edge.');
+      if (!append) renderGrid([], 'Không kết nối được máy chủ BiiPod Edge.');
+      else showToast('Không tải thêm được đề xuất lúc này.');
     }
   }
 
@@ -1308,7 +1395,7 @@
     });
     refreshSidebarCounts();
 
-    if (nav === 'home') { loadTrending(currentCat); return; }
+    if (nav === 'home') { loadTrending(currentCat, { forceFresh: true }); return; }
     if (nav === 'playlists') { renderPlaylistsOverview(); return; }
     if (nav === 'subs') { renderSubscriptionsView(); return; }
 
