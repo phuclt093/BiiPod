@@ -26,63 +26,122 @@
       <span>BiiPod<small>WEB</small></span>
     </a>
 
-    <form class="search-form" id="searchForm">
-      <input type="search" id="searchInput" placeholder="Tìm video, kênh hoặc dán thẳng link YouTube…" autocomplete="off" />
-      <button type="submit">🔍 Tìm</button>
-    </form>
+    <div class="search-wrap">
+      <form class="search-form" id="searchForm">
+        <input type="search" id="searchInput" placeholder="Tìm video, kênh hoặc dán link YouTube / Playlist… (phím /)" autocomplete="off" />
+        <button type="submit">🔍 Tìm</button>
+      </form>
+      <div class="search-drop" id="searchDrop"></div>
+    </div>
 
     <div class="top-actions">
-      <button type="button" class="btn ghost hide-xs" id="btnServerCfg" title="Cấu hình Server riêng / LAN">⚙ Server</button>
-      <a class="btn primary" href="download.html">⬇ Tải ứng dụng</a>
+      <a class="btn ghost hide-xs" href="download.html">⬇ Tải App</a>
+      <button type="button" class="acct-btn" id="btnAccount" title="Đăng nhập · Quản lý hồ sơ &amp; Server">
+        <span class="avatar guest" id="acctAvatar">👤</span>
+        <span id="acctLabel">Đăng nhập</span>
+      </button>
     </div>
   </header>
 
   <div class="shell">
     <aside class="sidebar" aria-label="Điều hướng BiiPod">
-      <button type="button" class="side-btn active" data-nav="home">🔥 Khám phá</button>
-      <button type="button" class="side-btn" data-nav="history">🕒 Đã xem</button>
-      <button type="button" class="side-btn" data-nav="watchlater">📌 Xem sau</button>
-      <button type="button" class="side-btn" data-nav="liked">❤️ Đã thích</button>
+      <button type="button" class="side-btn active" data-nav="home"><span class="lbl">🔥 Khám phá</span></button>
+      <button type="button" class="side-btn" data-nav="subs"><span class="lbl">🔔 Kênh đăng ký</span><span class="cnt" id="cntSubs">0</span></button>
+      <button type="button" class="side-btn" data-nav="playlists"><span class="lbl">📑 Danh sách phát</span><span class="cnt" id="cntPlaylists">0</span></button>
+      <button type="button" class="side-btn" data-nav="history"><span class="lbl">🕒 Đã xem</span></button>
+      <button type="button" class="side-btn" data-nav="watchlater"><span class="lbl">📌 Xem sau</span><span class="cnt" id="cntLater">0</span></button>
+      <button type="button" class="side-btn" data-nav="liked"><span class="lbl">❤️ Đã thích</span></button>
+
+      <div id="sidePlaylistsWrap">
+        <div class="side-sec">Playlist của bạn</div>
+        <div id="sidePlaylists"></div>
+      </div>
 
       <div class="side-sec">Ứng dụng đa nền tảng</div>
-      <a class="side-btn" href="download.html#windows">🪟 Windows (.exe)</a>
-      <a class="side-btn" href="download.html#linux">🐧 Linux (.deb)</a>
-      <a class="side-btn" href="download.html#tv">📺 Android TV (.apk)</a>
-      <a class="side-btn" href="download.html#mobile">📱 Mobile / iOS PWA</a>
-      <button type="button" class="side-btn" id="btnInstallPwa" style="display:none;">📲 Cài BiiPod PWA</button>
+      <a class="side-btn" href="download.html#windows"><span class="lbl">🪟 Windows (.exe)</span></a>
+      <a class="side-btn" href="download.html#linux"><span class="lbl">🐧 Linux (.deb)</span></a>
+      <a class="side-btn" href="download.html#tv"><span class="lbl">📺 Android TV (.apk)</span></a>
+      <button type="button" class="side-btn" id="btnInstallPwa" style="display:none;"><span class="lbl">📲 Cài BiiPod PWA</span></button>
     </aside>
 
     <main class="main">
-      <!-- Watch Stage (hiện khi đang xem 1 video) -->
+      <!-- Watch Stage (hỗ trợ cả chế độ rạp phim lẫn Miniplayer PiP không dừng video) -->
       <section class="watch-stage" id="watchStage" aria-label="Trình phát video BiiPod">
         <div>
-          <div class="player-frame" id="playerFrame"></div>
-          <h1 class="watch-title" id="watchTitle">Đang tải video…</h1>
-          <div class="watch-bar">
-            <div class="watch-author">
-              <strong id="watchAuthor">YouTube</strong>
-              <span id="watchMeta"></span>
+          <div class="player-dock" id="playerDock">
+            <div class="mini-bar">
+              <span class="mini-title" id="miniTitle">Đang phát…</span>
+              <div class="mini-acts">
+                <button type="button" id="miniPrev" title="Bài trước (Shift+P)">⏮</button>
+                <button type="button" id="miniNext" title="Bài kế tiếp (Shift+N)">⏭</button>
+                <button type="button" id="miniExpand" title="Mở rộng lại trình phát (I)">⤢</button>
+                <button type="button" id="miniClose" title="Đóng trình phát">✕</button>
+              </div>
             </div>
-            <div class="watch-btns">
-              <button type="button" class="btn ghost" id="btnLike">❤️ Thích</button>
-              <button type="button" class="btn ghost" id="btnWatchLater">📌 Xem sau</button>
-              <button type="button" class="btn ghost" id="btnSendLinkPod">⬇ Tải qua LinkPod</button>
-              <button type="button" class="btn ghost" id="btnTheater">🎬 Rạp phim</button>
-              <button type="button" class="btn ghost" id="btnCopyUrl">📋 Link</button>
-              <button type="button" class="btn ghost" id="btnBackFeed">← Danh sách</button>
+            <div class="player-frame" id="playerFrame"></div>
+          </div>
+
+          <div class="watch-details">
+            <h1 class="watch-title" id="watchTitle">Đang tải video…</h1>
+            <div class="watch-bar">
+              <div class="channel-row">
+                <div class="watch-author">
+                  <strong id="watchAuthor" title="Bấm để xem thêm video của kênh này">YouTube</strong>
+                  <span id="watchMeta"></span>
+                </div>
+                <button type="button" class="btn sm primary" id="btnSubscribe">🔔 Đăng ký</button>
+              </div>
+              <div class="watch-btns">
+                <button type="button" class="btn sm ghost" id="btnLike">❤️ Thích</button>
+                <button type="button" class="btn sm ghost" id="btnWatchLater">📌 Xem sau</button>
+                <button type="button" class="btn sm ghost" id="btnSavePlaylist">➕ Lưu Playlist</button>
+                <button type="button" class="btn sm ghost" id="btnMiniPip" title="Thu nhỏ hình trong hình (phím I)">📺 PiP</button>
+                <button type="button" class="btn sm ghost" id="btnTheater" title="Chế độ rạp phim (phím T)">🎬 Rạp phim</button>
+                <button type="button" class="btn sm ghost" id="btnSendLinkPod">⬇ LinkPod</button>
+                <button type="button" class="btn sm ghost" id="btnCopyUrl">📋 Link</button>
+                <button type="button" class="btn sm ghost" id="btnBackFeed">← Danh sách</button>
+              </div>
+            </div>
+
+            <div class="desc-box clamped" id="watchDescBox" style="display:none;">
+              <div class="desc-text" id="watchDescText"></div>
+              <button type="button" class="desc-toggle" id="btnDescToggle">Xem thêm</button>
             </div>
           </div>
         </div>
 
         <aside class="related-col">
-          <h3>Video liên quan</h3>
-          <div class="rel-list" id="relatedList">
-            <div class="state-box" style="padding:20px;">Đang tải gợi ý…</div>
+          <!-- Khung Hàng đợi Playlist (hiện khi đang phát Playlist) -->
+          <div class="panel-box" id="queuePanel" style="display:none;">
+            <div class="panel-head">
+              <h3 id="queueTitle">📑 Hàng đợi phát</h3>
+              <span class="hint" id="queuePos">1 / 1</span>
+            </div>
+            <div class="queue-ctrl">
+              <button type="button" class="btn sm ghost" id="qPrev">⏮ Trước</button>
+              <button type="button" class="btn sm ghost" id="qNext">⏭ Tiếp</button>
+              <button type="button" class="btn sm ghost" id="qShuffle">🔀 Trộn</button>
+              <button type="button" class="btn sm ghost" id="qLoop">🔁 Lặp</button>
+              <button type="button" class="btn sm ghost" id="qClear">✕ Hủy hàng đợi</button>
+            </div>
+            <div class="rel-list" id="queueList"></div>
+          </div>
+
+          <div class="panel-box">
+            <div class="panel-head">
+              <h3>Video liên quan</h3>
+              <label style="font-size:11.5px;color:#98a2bc;display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+                <input type="checkbox" id="chkAutoplay" checked /> Tự phát tiếp
+              </label>
+            </div>
+            <div class="rel-list" id="relatedList">
+              <div class="state-box" style="padding:20px;">Đang tải gợi ý…</div>
+            </div>
           </div>
         </aside>
       </section>
 
-      <!-- Feed Section -->
+      <!-- Feed / Playlists / Subscriptions Section -->
       <section id="feedSection">
         <div class="chips" id="catChips">
           <button type="button" class="chip active" data-cat="all">🔥 Thịnh hành</button>
@@ -95,26 +154,93 @@
         </div>
 
         <div class="section-bar">
-          <h2 id="feedHeading">Video thịnh hành hôm nay</h2>
-          <span class="hint" id="feedHint">Trực tiếp không cần đăng nhập · Lưu thư viện cục bộ</span>
+          <div>
+            <h2 id="feedHeading">Video thịnh hành hôm nay</h2>
+            <span class="hint" id="feedHint">Phím tắt: / tìm kiếm · I thu nhỏ PiP · T rạp phim</span>
+          </div>
+          <div class="section-actions" id="feedActions"></div>
         </div>
 
         <div class="grid" id="videoGrid">
-          <div class="state-box">Đang tải danh sách video…</div>
+          <div class="state-box" style="grid-column:1/-1;">Đang tải danh sách video…</div>
         </div>
       </section>
     </main>
   </div>
 
-  <!-- Modal Cấu hình Server riêng (tùy chọn VPS / LAN) -->
-  <div class="modal-bg" id="serverModal">
+  <!-- Modal 1: Đăng nhập · Hồ sơ Tài khoản · Đồng bộ JSON · Server -->
+  <div class="modal-bg" id="accountModal">
     <div class="modal">
-      <h3>⚙ Nguồn phát BiiPod</h3>
-      <p>Mặc định BiiPod Web tự lấy danh sách qua Cloudflare Edge (0đ server) và phát sạch. Nếu bạn có <strong>Server ViTube / BiiPod LAN</strong> hoặc VPS riêng, dán địa chỉ vào bên dưới để phát trực tiếp không qua nhúng:</p>
-      <input type="url" id="serverUrlInput" placeholder="Để trống = dùng mặc định (hoặc nhập http://192.168.1.x:3000)" />
+      <h3>👤 Tài khoản &amp; Cài đặt BiiPod</h3>
+      <div class="modal-tabs">
+        <button type="button" class="btn sm primary" data-atab="profile">Hồ sơ &amp; Đăng nhập</button>
+        <button type="button" class="btn sm ghost" data-atab="sync">Sao lưu / Đồng bộ</button>
+        <button type="button" class="btn sm ghost" data-atab="server">⚙ Server riêng</button>
+      </div>
+
+      <div id="atab-profile">
+        <p>Mỗi hồ sơ lưu riêng <strong>Lịch sử xem, Xem sau, Đã thích, Playlist &amp; Kênh đăng ký</strong> (giống hồ sơ trên BiiPod TV Box).</p>
+        <div class="acct-list" id="savedAccountsList"></div>
+        <strong style="display:block;margin-bottom:6px;font-size:13px;">Đăng nhập / Tạo hồ sơ mới:</strong>
+        <input type="text" id="inpAcctName" placeholder="Tên hiển thị (vd: Phúc Lê)" />
+        <input type="text" id="inpAcctId" placeholder="Email Google hoặc Số điện thoại" />
+        <div class="modal-foot">
+          <button type="button" class="btn sm ghost" id="btnLogoutAcct">Dùng chế độ Khách</button>
+          <button type="button" class="btn sm primary" id="btnLoginAcct">✓ Đăng nhập</button>
+        </div>
+      </div>
+
+      <div id="atab-sync" style="display:none;">
+        <p>Xuất toàn bộ <strong>Playlist, Kênh đăng ký, Xem sau &amp; Lịch sử</strong> của tài khoản hiện tại ra file <code>.json</code> để chuyển sang máy tính / điện thoại khác trong 1 giây.</p>
+        <div class="modal-foot" style="justify-content:flex-start;">
+          <button type="button" class="btn sm primary" id="btnExportLib">📤 Xuất file sao lưu (.json)</button>
+          <label class="btn sm ghost" style="margin:0;">
+            📥 Nhập từ file (.json)
+            <input type="file" id="inpImportLib" accept="application/json" style="display:none;" />
+          </label>
+        </div>
+      </div>
+
+      <div id="atab-server" style="display:none;">
+        <p>Mặc định BiiPod Web chạy 0đ server qua Cloudflare Edge. Nếu bạn có <strong>Server ViTube / BiiPod LAN</strong> hoặc VPS riêng, nhập URL bên dưới để phát luồng trực tiếp:</p>
+        <input type="url" id="serverUrlInput" placeholder="Để trống = dùng mặc định (vd: http://192.168.1.10:3000)" />
+        <div class="modal-foot">
+          <button type="button" class="btn sm primary" id="btnSaveServer">Lưu cấu hình Server</button>
+        </div>
+      </div>
+
+      <div class="modal-foot" style="border-top:1px solid var(--border);padding-top:10px;margin-top:14px;">
+        <button type="button" class="btn sm ghost" id="btnCloseAcctModal">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 2: Lưu video vào Danh sách phát (Playlist) -->
+  <div class="modal-bg" id="playlistModal">
+    <div class="modal">
+      <h3>📑 Lưu vào Danh sách phát</h3>
+      <p id="plModalVideoTitle" style="color:#dbe2f2;font-weight:600;"></p>
+      <div class="pl-check-list" id="plCheckList"></div>
+      <div style="display:flex;gap:8px;margin-top:6px;">
+        <input type="text" id="inpQuickPlaylist" placeholder="Tên playlist mới…" style="margin:0;" />
+        <button type="button" class="btn sm primary" id="btnQuickCreatePl">+ Tạo</button>
+      </div>
       <div class="modal-foot">
-        <button type="button" class="btn ghost" id="btnCloseModal">Đóng</button>
-        <button type="button" class="btn primary" id="btnSaveServer">Lưu cài đặt</button>
+        <button type="button" class="btn sm ghost" id="btnClosePlModal">Xong</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal 3: Tạo mới hoặc Nhập Playlist YouTube -->
+  <div class="modal-bg" id="importPlModal">
+    <div class="modal">
+      <h3>📑 Tạo hoặc Nhập Playlist YouTube</h3>
+      <p>Tạo playlist thủ công hoặc dán link Playlist YouTube (<code>?list=PL...</code>) để nhập toàn bộ video chỉ với 1 bấm.</p>
+      <input type="text" id="inpNewPlName" placeholder="Tên danh sách phát mới (tùy chọn khi nhập từ YouTube)" />
+      <input type="url" id="inpYtPlUrl" placeholder="Link hoặc mã Playlist YouTube (để trống nếu tạo playlist trống)" />
+      <div class="modal-foot">
+        <button type="button" class="btn sm ghost" id="btnCloseImportPl">Hủy</button>
+        <button type="button" class="btn sm primary" id="btnConfirmImportPl">✓ Tạo / Nhập ngay</button>
       </div>
     </div>
   </div>

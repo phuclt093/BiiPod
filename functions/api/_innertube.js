@@ -37,6 +37,17 @@ export function extractVideoId(raw) {
   return '';
 }
 
+export function extractPlaylistId(raw) {
+  const s = String(raw || '').trim();
+  if (/^(PL|RD|UU|LL|OLAK5uy_)[A-Za-z0-9_-]{8,}$/.test(s)) return s;
+  try {
+    const u = new URL(s);
+    const list = u.searchParams.get('list');
+    if (list && /^[A-Za-z0-9_-]{10,}$/.test(list)) return list;
+  } catch (_) {}
+  return '';
+}
+
 function textOf(node) {
   if (!node) return '';
   if (typeof node === 'string') return node;
@@ -66,6 +77,19 @@ export function extractVideosFromInnertube(root, limit = 24) {
 
   (function walk(o) {
     if (!o || typeof o !== 'object' || out.length >= limit) return;
+
+    if (o.playlistVideoRenderer && o.playlistVideoRenderer.videoId) {
+      const v = o.playlistVideoRenderer;
+      pushItem({
+        id: v.videoId,
+        title: textOf(v.title),
+        author: textOf(v.shortBylineText),
+        duration: textOf(v.lengthText),
+        views: '',
+        published: ''
+      });
+      return;
+    }
 
     if (o.videoRenderer && o.videoRenderer.videoId) {
       const v = o.videoRenderer;

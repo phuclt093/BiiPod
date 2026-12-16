@@ -1,43 +1,82 @@
-/* BiiPod Web Player & Local Library (SPA + PWA + LinkPod Integration) */
+/* BiiPod Web Player v1.3 — Đăng nhập đa hồ sơ, Playlist & Hàng đợi, Kênh đăng ký, Zero-Reload Miniplayer PiP, Autoplay YT IFrame API */
 
 (function () {
-  const LS_HISTORY = 'biipod_history_v1';
-  const LS_LATER = 'biipod_later_v1';
-  const LS_LIKED = 'biipod_liked_v1';
+  const LS_ACCOUNTS = 'biipod_accounts_v2';
+  const LS_ACTIVE_ACCT = 'biipod_active_acct_v2';
   const LS_SERVER = 'biipod_custom_server';
+  const LS_AUTOPLAY = 'biipod_autoplay_v1';
 
-  const searchForm = document.getElementById('searchForm');
-  const searchInput = document.getElementById('searchInput');
-  const catChips = document.getElementById('catChips');
-  const feedSection = document.getElementById('feedSection');
-  const feedHeading = document.getElementById('feedHeading');
-  const feedHint = document.getElementById('feedHint');
-  const videoGrid = document.getElementById('videoGrid');
-  const watchStage = document.getElementById('watchStage');
-  const playerFrame = document.getElementById('playerFrame');
-  const watchTitle = document.getElementById('watchTitle');
-  const watchAuthor = document.getElementById('watchAuthor');
-  const watchMeta = document.getElementById('watchMeta');
-  const relatedList = document.getElementById('relatedList');
-  const btnLike = document.getElementById('btnLike');
-  const btnWatchLater = document.getElementById('btnWatchLater');
-  const btnSendLinkPod = document.getElementById('btnSendLinkPod');
-  const btnTheater = document.getElementById('btnTheater');
-  const btnCopyUrl = document.getElementById('btnCopyUrl');
-  const btnBackFeed = document.getElementById('btnBackFeed');
-  const toastEl = document.getElementById('toast');
-  const serverModal = document.getElementById('serverModal');
-  const serverUrlInput = document.getElementById('serverUrlInput');
-  const btnServerCfg = document.getElementById('btnServerCfg');
-  const btnCloseModal = document.getElementById('btnCloseModal');
-  const btnSaveServer = document.getElementById('btnSaveServer');
-  const btnInstallPwa = document.getElementById('btnInstallPwa');
+  const $ = (id) => document.getElementById(id);
+
+  const searchForm = $('searchForm');
+  const searchInput = $('searchInput');
+  const searchDrop = $('searchDrop');
+  const catChips = $('catChips');
+  const feedSection = $('feedSection');
+  const feedHeading = $('feedHeading');
+  const feedHint = $('feedHint');
+  const feedActions = $('feedActions');
+  const videoGrid = $('videoGrid');
+
+  const watchStage = $('watchStage');
+  const playerDock = $('playerDock');
+  const playerFrame = $('playerFrame');
+  const miniTitle = $('miniTitle');
+  const watchTitle = $('watchTitle');
+  const watchAuthor = $('watchAuthor');
+  const watchMeta = $('watchMeta');
+  const watchDescBox = $('watchDescBox');
+  const watchDescText = $('watchDescText');
+  const btnDescToggle = $('btnDescToggle');
+  const relatedList = $('relatedList');
+  const queuePanel = $('queuePanel');
+  const queueTitle = $('queueTitle');
+  const queuePos = $('queuePos');
+  const queueList = $('queueList');
+
+  const btnSubscribe = $('btnSubscribe');
+  const btnLike = $('btnLike');
+  const btnWatchLater = $('btnWatchLater');
+  const btnSavePlaylist = $('btnSavePlaylist');
+  const btnMiniPip = $('btnMiniPip');
+  const btnTheater = $('btnTheater');
+  const btnSendLinkPod = $('btnSendLinkPod');
+  const btnCopyUrl = $('btnCopyUrl');
+  const btnBackFeed = $('btnBackFeed');
+  const chkAutoplay = $('chkAutoplay');
+
+  const btnAccount = $('btnAccount');
+  const acctAvatar = $('acctAvatar');
+  const acctLabel = $('acctLabel');
+  const accountModal = $('accountModal');
+  const savedAccountsList = $('savedAccountsList');
+  const inpAcctName = $('inpAcctName');
+  const inpAcctId = $('inpAcctId');
+  const serverUrlInput = $('serverUrlInput');
+
+  const playlistModal = $('playlistModal');
+  const plModalVideoTitle = $('plModalVideoTitle');
+  const plCheckList = $('plCheckList');
+  const inpQuickPlaylist = $('inpQuickPlaylist');
+
+  const importPlModal = $('importPlModal');
+  const inpNewPlName = $('inpNewPlName');
+  const inpYtPlUrl = $('inpYtPlUrl');
+
+  const toastEl = $('toast');
+  const btnInstallPwa = $('btnInstallPwa');
 
   let currentVideo = null;
+  let currentRelated = [];
   let currentCat = 'all';
   let currentNav = 'home';
+  let activePlaylistViewId = null;
+  let isMiniPip = false;
   let toastTimer = null;
   let deferredPrompt = null;
+
+  // Queue state (dùng khi phát Playlist)
+  let queue = { name: '', items: [], index: -1, shuffle: false, loop: false };
 
   function showToast(msg) {
     if (!toastEl) return;
@@ -47,35 +86,109 @@
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
   }
 
-  function loadList(key) {
+  function escapeHtml(s) {
+    return String(s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  /* ==================== TÀI KHOẢN & THƯ VIỆN ĐA HỒ SƠ ==================== */
+  function getAccounts() {
     try {
-      const raw = JSON.parse(localStorage.getItem(key) || '[]');
-      return Array.isArray(raw) ? raw : [];
+      const a = JSON.parse(localStorage.getItem(LS_ACCOUNTS) || '[]');
+      return Array.isArray(a) ? a : [];
     } catch (_) { return []; }
   }
 
-  function saveList(key, items) {
-    try { localStorage.setItem(key, JSON.stringify(items.slice(0, 80))); } catch (_) {}
+  function saveAccounts(list) {
+    try { localStorage.setItem(LS_ACCOUNTS, JSON.stringify(list.slice(0, 12))); } catch (_) {}
   }
 
-  function upsertItem(key, item) {
-    const list = loadList(key).filter((x) => x.id !== item.id);
-    list.unshift(item);
-    saveList(key, list);
+  function getActiveAccount() {
+    const id = localStorage.getItem(LS_ACTIVE_ACCT) || '';
+    if (!id) return null;
+    return getAccounts().find((a) => a.id === id) || null;
   }
 
-  function toggleItem(key, item) {
-    const list = loadList(key);
-    const exists = list.some((x) => x.id === item.id);
-    const next = exists ? list.filter((x) => x.id !== item.id) : [item, ...list];
-    saveList(key, next);
-    return !exists;
+  function libKey() {
+    const acct = getActiveAccount();
+    return acct ? `biipod_lib_${acct.id}` : 'biipod_lib_guest';
   }
 
-  function hasItem(key, id) {
-    return loadList(key).some((x) => x.id === id);
+  function defaultLib() {
+    return { history: [], later: [], liked: [], playlists: [], subs: [], searches: [] };
   }
 
+  function loadLib() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(libKey()) || 'null');
+      if (raw && typeof raw === 'object') {
+        return Object.assign(defaultLib(), raw);
+      }
+    } catch (_) {}
+    // Di trú dữ liệu cũ từ v1.2 nếu là lần đầu nâng cấp lên v1.3
+    const migrated = defaultLib();
+    try {
+      const oldH = JSON.parse(localStorage.getItem('biipod_history_v1') || '[]');
+      const oldL = JSON.parse(localStorage.getItem('biipod_later_v1') || '[]');
+      const oldK = JSON.parse(localStorage.getItem('biipod_liked_v1') || '[]');
+      if (Array.isArray(oldH) && oldH.length) migrated.history = oldH;
+      if (Array.isArray(oldL) && oldL.length) migrated.later = oldL;
+      if (Array.isArray(oldK) && oldK.length) migrated.liked = oldK;
+    } catch (_) {}
+    return migrated;
+  }
+
+  function saveLib(lib) {
+    try {
+      localStorage.setItem(libKey(), JSON.stringify({
+        history: (lib.history || []).slice(0, 100),
+        later: (lib.later || []).slice(0, 100),
+        liked: (lib.liked || []).slice(0, 100),
+        playlists: (lib.playlists || []).slice(0, 40),
+        subs: (lib.subs || []).slice(0, 100),
+        searches: (lib.searches || []).slice(0, 15)
+      }));
+    } catch (_) {}
+    refreshSidebarCounts();
+  }
+
+  function syncAccountBadge() {
+    const acct = getActiveAccount();
+    if (acct) {
+      acctAvatar.className = 'avatar';
+      acctAvatar.textContent = (acct.name || acct.email || 'U').trim().charAt(0).toUpperCase();
+      acctLabel.textContent = acct.name || acct.email;
+    } else {
+      acctAvatar.className = 'avatar guest';
+      acctAvatar.textContent = '👤';
+      acctLabel.textContent = 'Đăng nhập';
+    }
+    refreshSidebarCounts();
+  }
+
+  function refreshSidebarCounts() {
+    const lib = loadLib();
+    $('cntSubs').textContent = String(lib.subs.length);
+    $('cntPlaylists').textContent = String(lib.playlists.length);
+    $('cntLater').textContent = String(lib.later.length);
+
+    const sp = $('sidePlaylists');
+    if (!sp) return;
+    sp.innerHTML = '';
+    for (const pl of lib.playlists.slice(0, 8)) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'side-btn' + (currentNav === 'playlist-detail' && activePlaylistViewId === pl.id ? ' active' : '');
+      b.innerHTML = `<span class="lbl">🎵 ${escapeHtml(pl.name)}</span><span class="cnt">${pl.items.length}</span>`;
+      b.addEventListener('click', () => openPlaylistDetailView(pl.id));
+      sp.appendChild(b);
+    }
+  }
+
+  /* ==================== URL / ID PARSERS ==================== */
   function extractVideoId(raw) {
     const s = String(raw || '').trim();
     if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
@@ -93,13 +206,70 @@
     return '';
   }
 
-  function renderGrid(items, emptyText) {
+  function extractPlaylistId(raw) {
+    const s = String(raw || '').trim();
+    if (/^(PL|RD|UU|LL|OLAK5uy_)[A-Za-z0-9_-]{8,}$/.test(s)) return s;
+    try {
+      const u = new URL(s);
+      const list = u.searchParams.get('list');
+      if (list && /^[A-Za-z0-9_-]{10,}$/.test(list)) return list;
+    } catch (_) {}
+    return '';
+  }
+
+  /* ==================== LỊCH SỬ TÌM KIẾM DROPDOWN ==================== */
+  function recordSearch(q) {
+    const clean = (q || '').trim();
+    if (!clean || clean.startsWith('http')) return;
+    const lib = loadLib();
+    lib.searches = [clean, ...lib.searches.filter((x) => x.toLowerCase() !== clean.toLowerCase())].slice(0, 12);
+    saveLib(lib);
+  }
+
+  function showSearchDropdown() {
+    const lib = loadLib();
+    const q = (searchInput.value || '').trim().toLowerCase();
+    const list = lib.searches.filter((x) => !q || x.toLowerCase().includes(q));
+    if (!list.length) {
+      searchDrop.classList.remove('open');
+      return;
+    }
+    searchDrop.innerHTML = '';
+    for (const term of list.slice(0, 8)) {
+      const row = document.createElement('div');
+      row.className = 'sdrop-row';
+      row.innerHTML = `<span>🕒 ${escapeHtml(term)}</span>`;
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'sdrop-del';
+      del.textContent = '✕';
+      del.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const cur = loadLib();
+        cur.searches = cur.searches.filter((s) => s !== term);
+        saveLib(cur);
+        showSearchDropdown();
+      });
+      row.appendChild(del);
+      row.addEventListener('click', () => {
+        searchInput.value = term;
+        searchDrop.classList.remove('open');
+        runSearch(term);
+      });
+      searchDrop.appendChild(row);
+    }
+    searchDrop.classList.add('open');
+  }
+
+  /* ==================== RENDER GRID / PLAYLISTS / SUBSCRIPTIONS ==================== */
+  function renderGrid(items, emptyText, opts) {
     videoGrid.innerHTML = '';
     if (!items || !items.length) {
       videoGrid.innerHTML = `<div class="state-box" style="grid-column:1/-1;">${emptyText || 'Không tìm thấy video nào.'}</div>`;
       return;
     }
-    for (const v of items) {
+    for (let i = 0; i < items.length; i++) {
+      const v = items[i];
       const card = document.createElement('article');
       card.className = 'vcard';
       card.innerHTML = `
@@ -116,18 +286,266 @@
           </div>
         </div>
       `;
-      card.addEventListener('click', () => openVideo(v));
+      if (opts && opts.playlistId) {
+        const foot = document.createElement('div');
+        foot.className = 'vfoot';
+        const btnRm = document.createElement('button');
+        btnRm.type = 'button';
+        btnRm.className = 'btn sm ghost';
+        btnRm.textContent = '🗑 Gỡ khỏi playlist';
+        btnRm.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          removeVideoFromPlaylist(opts.playlistId, v.id);
+        });
+        foot.appendChild(btnRm);
+        card.querySelector('.vbody').appendChild(foot);
+      }
+      card.addEventListener('click', () => {
+        if (opts && opts.playQueueName) {
+          startQueue(opts.playQueueName, items, i);
+        } else {
+          openVideo(v, { keepQueue: false });
+        }
+      });
       videoGrid.appendChild(card);
     }
   }
 
+  function renderPlaylistsOverview() {
+    const lib = loadLib();
+    catChips.style.display = 'none';
+    feedHeading.textContent = '📑 Danh sách phát của bạn';
+    feedHint.textContent = `${lib.playlists.length} danh sách phát · Hỗ trợ nhập trực tiếp Playlist từ YouTube`;
+    feedActions.innerHTML = '';
+
+    const btnNew = document.createElement('button');
+    btnNew.type = 'button';
+    btnNew.className = 'btn sm primary';
+    btnNew.textContent = '+ Tạo / Nhập Playlist';
+    btnNew.addEventListener('click', openImportPlModal);
+    feedActions.appendChild(btnNew);
+
+    videoGrid.innerHTML = '';
+    if (!lib.playlists.length) {
+      videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Chưa có danh sách phát nào. Bấm <strong>+ Tạo / Nhập Playlist</strong> ở góc trên hoặc bấm <strong>➕ Lưu Playlist</strong> khi đang xem video.</div>';
+      return;
+    }
+
+    for (const pl of lib.playlists) {
+      const thumb = pl.items[0] ? (pl.items[0].thumb || `https://i.ytimg.com/vi/${pl.items[0].id}/hqdefault.jpg`) : 'icon.svg';
+      const card = document.createElement('article');
+      card.className = 'vcard';
+      card.innerHTML = `
+        <div class="thumb-wrap">
+          <img loading="lazy" src="${thumb}" alt="" />
+          <div class="pl-overlay"><span>${pl.items.length}</span><small style="font-size:11px;font-weight:600;">video</small></div>
+        </div>
+        <div class="vbody">
+          <div class="vtitle">${escapeHtml(pl.name)}</div>
+          <div class="vfoot">
+            <button type="button" class="btn sm primary js-play">▶ Phát tất cả</button>
+            <button type="button" class="btn sm ghost js-open">Mở</button>
+            <button type="button" class="btn sm ghost js-del">🗑</button>
+          </div>
+        </div>
+      `;
+      card.querySelector('.js-play').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!pl.items.length) { showToast('Playlist đang trống.'); return; }
+        startQueue(pl.name, pl.items, 0);
+      });
+      card.querySelector('.js-open').addEventListener('click', (e) => {
+        e.stopPropagation();
+        openPlaylistDetailView(pl.id);
+      });
+      card.querySelector('.js-del').addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!confirm(`Xóa danh sách phát "${pl.name}"?`)) return;
+        const cur = loadLib();
+        cur.playlists = cur.playlists.filter((x) => x.id !== pl.id);
+        saveLib(cur);
+        renderPlaylistsOverview();
+        showToast('Đã xóa danh sách phát.');
+      });
+      card.addEventListener('click', () => openPlaylistDetailView(pl.id));
+      videoGrid.appendChild(card);
+    }
+  }
+
+  function openPlaylistDetailView(plId) {
+    currentNav = 'playlist-detail';
+    activePlaylistViewId = plId;
+    if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
+    document.querySelectorAll('.side-btn[data-nav]').forEach((b) => b.classList.remove('active'));
+    refreshSidebarCounts();
+
+    const pl = loadLib().playlists.find((x) => x.id === plId);
+    if (!pl) { showLibrary('playlists'); return; }
+
+    catChips.style.display = 'none';
+    feedHeading.textContent = `📑 ${pl.name}`;
+    feedHint.textContent = `${pl.items.length} video trong danh sách phát`;
+    feedActions.innerHTML = '';
+
+    const bPlay = document.createElement('button');
+    bPlay.className = 'btn sm primary';
+    bPlay.textContent = '▶ Phát tất cả';
+    bPlay.addEventListener('click', () => {
+      if (!pl.items.length) return showToast('Playlist chưa có video nào.');
+      startQueue(pl.name, pl.items, 0);
+    });
+
+    const bShuf = document.createElement('button');
+    bShuf.className = 'btn sm ghost';
+    bShuf.textContent = '🔀 Phát ngẫu nhiên';
+    bShuf.addEventListener('click', () => {
+      if (!pl.items.length) return showToast('Playlist chưa có video nào.');
+      queue.shuffle = true;
+      startQueue(pl.name, pl.items, Math.floor(Math.random() * pl.items.length));
+    });
+
+    const bBack = document.createElement('button');
+    bBack.className = 'btn sm ghost';
+    bBack.textContent = '← Tất cả Playlist';
+    bBack.addEventListener('click', () => showLibrary('playlists'));
+
+    feedActions.append(bPlay, bShuf, bBack);
+    renderGrid(pl.items, 'Playlist này chưa có video nào.', { playlistId: pl.id, playQueueName: pl.name });
+  }
+
+  function removeVideoFromPlaylist(plId, vid) {
+    const lib = loadLib();
+    const pl = lib.playlists.find((x) => x.id === plId);
+    if (!pl) return;
+    pl.items = pl.items.filter((v) => v.id !== vid);
+    saveLib(lib);
+    openPlaylistDetailView(plId);
+    showToast('Đã gỡ video khỏi playlist.');
+  }
+
+  function renderSubscriptionsView() {
+    const lib = loadLib();
+    catChips.style.display = 'none';
+    feedHeading.textContent = '🔔 Kênh bạn đã đăng ký';
+    feedHint.textContent = 'Bấm vào kênh bất kỳ để xem các video mới nhất của kênh đó';
+    feedActions.innerHTML = '';
+    videoGrid.innerHTML = '';
+
+    if (!lib.subs.length) {
+      videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Bạn chưa đăng ký kênh nào. Khi đang xem video, bấm nút <strong>🔔 Đăng ký</strong> cạnh tên kênh nhé!</div>';
+      return;
+    }
+    for (const ch of lib.subs) {
+      const card = document.createElement('div');
+      card.className = 'sub-card';
+      card.innerHTML = `
+        <div class="sub-card-left">
+          <span class="avatar">${escapeHtml((ch.name || 'K').charAt(0).toUpperCase())}</span>
+          <div class="sub-card-name">${escapeHtml(ch.name)}</div>
+        </div>
+        <button type="button" class="btn sm ghost js-unsub">Bỏ đăng ký</button>
+      `;
+      card.querySelector('.sub-card-left').addEventListener('click', () => {
+        searchInput.value = ch.name;
+        runSearch(ch.name);
+      });
+      card.querySelector('.js-unsub').addEventListener('click', () => {
+        const cur = loadLib();
+        cur.subs = cur.subs.filter((x) => x.name !== ch.name);
+        saveLib(cur);
+        renderSubscriptionsView();
+        showToast(`Đã hủy đăng ký ${ch.name}`);
+      });
+      videoGrid.appendChild(card);
+    }
+  }
+
+  /* ==================== TRÌNH PHÁT · MINIPLAYER PiP · QUEUE · AUTOPLAY ==================== */
+  function startQueue(name, items, startIndex) {
+    queue.name = name;
+    queue.items = items.slice();
+    queue.index = Math.max(0, Math.min(startIndex || 0, items.length - 1));
+    openVideo(queue.items[queue.index], { keepQueue: true });
+    renderQueueBox();
+  }
+
+  function renderQueueBox() {
+    if (!queue.items.length || queue.index < 0) {
+      queuePanel.style.display = 'none';
+      return;
+    }
+    queuePanel.style.display = 'block';
+    queueTitle.textContent = `📑 ${queue.name || 'Hàng đợi'}`;
+    queuePos.textContent = `${queue.index + 1} / ${queue.items.length}`;
+    $('qShuffle').classList.toggle('on', queue.shuffle);
+    $('qLoop').classList.toggle('on', queue.loop);
+
+    queueList.innerHTML = '';
+    queue.items.forEach((v, idx) => {
+      const el = document.createElement('div');
+      el.className = 'rel-item' + (idx === queue.index ? ' playing' : '');
+      el.innerHTML = `
+        <div class="rel-thumb">
+          <img loading="lazy" src="${v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`}" alt="" />
+          ${v.duration ? `<span class="dur-badge">${escapeHtml(v.duration)}</span>` : ''}
+        </div>
+        <div>
+          <div class="rel-title">${idx + 1}. ${escapeHtml(v.title)}</div>
+          <div class="rel-meta">${escapeHtml(v.author || '')}</div>
+        </div>
+      `;
+      el.addEventListener('click', () => {
+        queue.index = idx;
+        openVideo(v, { keepQueue: true });
+        renderQueueBox();
+      });
+      queueList.appendChild(el);
+    });
+  }
+
+  function playNextVideo() {
+    if (queue.items.length > 0) {
+      let nextIdx;
+      if (queue.shuffle && queue.items.length > 1) {
+        do { nextIdx = Math.floor(Math.random() * queue.items.length); } while (nextIdx === queue.index);
+      } else {
+        nextIdx = queue.index + 1;
+        if (nextIdx >= queue.items.length) {
+          if (queue.loop) nextIdx = 0;
+          else { showToast('Đã phát hết danh sách phát.'); return; }
+        }
+      }
+      queue.index = nextIdx;
+      openVideo(queue.items[nextIdx], { keepQueue: true });
+      renderQueueBox();
+      return;
+    }
+    if (currentRelated.length > 0) {
+      openVideo(currentRelated[0], { keepQueue: false });
+    }
+  }
+
+  function playPrevVideo() {
+    if (queue.items.length > 0) {
+      let prevIdx = queue.index - 1;
+      if (prevIdx < 0) prevIdx = queue.loop ? queue.items.length - 1 : 0;
+      queue.index = prevIdx;
+      openVideo(queue.items[prevIdx], { keepQueue: true });
+      renderQueueBox();
+      return;
+    }
+    const hist = loadLib().history;
+    if (hist.length > 1) openVideo(hist[1], { keepQueue: false });
+  }
+
   function renderRelated(items) {
+    currentRelated = items || [];
     relatedList.innerHTML = '';
-    if (!items || !items.length) {
+    if (!currentRelated.length) {
       relatedList.innerHTML = '<div class="state-box" style="padding:18px;">Chưa có video liên quan.</div>';
       return;
     }
-    for (const v of items) {
+    for (const v of currentRelated) {
       const el = document.createElement('div');
       el.className = 'rel-item';
       el.innerHTML = `
@@ -140,54 +558,133 @@
           <div class="rel-meta">${escapeHtml(v.author || '')}${v.views ? ' · ' + escapeHtml(v.views) : ''}</div>
         </div>
       `;
-      el.addEventListener('click', () => openVideo(v));
+      el.addEventListener('click', () => openVideo(v, { keepQueue: false }));
       relatedList.appendChild(el);
     }
   }
 
-  function escapeHtml(s) {
-    return String(s || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
   function syncWatchButtons() {
     if (!currentVideo) return;
-    btnLike.classList.toggle('on', hasItem(LS_LIKED, currentVideo.id));
-    btnWatchLater.classList.toggle('on', hasItem(LS_LATER, currentVideo.id));
+    const lib = loadLib();
+    btnLike.classList.toggle('on', lib.liked.some((x) => x.id === currentVideo.id));
+    btnWatchLater.classList.toggle('on', lib.later.some((x) => x.id === currentVideo.id));
+    const isSub = !!(currentVideo.author && lib.subs.some((s) => s.name === currentVideo.author));
+    btnSubscribe.className = 'btn sm ' + (isSub ? 'ghost on' : 'primary');
+    btnSubscribe.textContent = isSub ? '✓ Đã đăng ký' : '🔔 Đăng ký';
   }
 
-  async function openVideo(videoObj) {
+  function enterMiniPip() {
+    if (!currentVideo) return;
+    // Nếu đang dùng <video> gốc (Server riêng) thì hỗ trợ luôn Native Browser PiP
+    const nativeVid = playerFrame.querySelector('video');
+    if (nativeVid && document.pictureInPictureEnabled && !document.pictureInPictureElement) {
+      nativeVid.requestPictureInPicture().catch(() => {});
+    }
+    isMiniPip = true;
+    playerDock.classList.add('miniplayer');
+    watchStage.classList.add('open', 'mini-mode');
+    feedSection.style.display = 'block';
+    miniTitle.textContent = currentVideo.title || 'BiiPod PiP';
+  }
+
+  function exitMiniPip() {
+    isMiniPip = false;
+    playerDock.classList.remove('miniplayer');
+    watchStage.classList.remove('mini-mode');
+    if (currentVideo) {
+      watchStage.classList.add('open');
+      feedSection.style.display = 'none';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }
+
+  function closeWatchStage() {
+    isMiniPip = false;
+    currentVideo = null;
+    playerDock.classList.remove('miniplayer');
+    watchStage.classList.remove('open', 'mini-mode');
+    playerFrame.innerHTML = '';
+    feedSection.style.display = 'block';
+    document.title = 'BiiPod — Xem video trực tuyến không quảng cáo · Đa nền tảng';
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('v');
+      window.history.replaceState({}, '', u.toString());
+    } catch (_) {}
+  }
+
+  // Lắng nghe YouTube IFrame API postMessage để tự chuyển bài khi kết thúc video!
+  window.addEventListener('message', (ev) => {
+    if (!ev.origin || (!ev.origin.includes('youtube-nocookie.com') && !ev.origin.includes('youtube.com'))) return;
+    try {
+      const data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
+      if (data && data.event === 'infoDelivery' && data.info && data.info.playerState === 0) {
+        if (queue.items.length > 0 || (chkAutoplay && chkAutoplay.checked)) {
+          playNextVideo();
+        }
+      }
+    } catch (_) {}
+  });
+
+  async function openVideo(videoObj, opts) {
     const id = typeof videoObj === 'string' ? videoObj : videoObj.id;
     if (!id) return;
+
+    if (!opts || !opts.keepQueue) {
+      queue = { name: '', items: [], index: -1, shuffle: false, loop: false };
+      renderQueueBox();
+    }
 
     currentVideo = typeof videoObj === 'string'
       ? { id, title: `Video ${id}`, author: 'YouTube', thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }
       : Object.assign({}, videoObj);
 
-    feedSection.style.display = 'none';
-    watchStage.classList.add('open');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (!isMiniPip) {
+      feedSection.style.display = 'none';
+      watchStage.classList.add('open');
+      watchStage.classList.remove('mini-mode');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      watchStage.classList.add('open', 'mini-mode');
+    }
 
     const customSrv = (localStorage.getItem(LS_SERVER) || '').trim().replace(/\/+$/, '');
     if (customSrv) {
       playerFrame.innerHTML = `<video controls autoplay playsinline src="${customSrv}/api/stream/${encodeURIComponent(id)}"></video>`;
+      const vEl = playerFrame.querySelector('video');
+      if (vEl) {
+        vEl.addEventListener('ended', () => {
+          if (queue.items.length > 0 || (chkAutoplay && chkAutoplay.checked)) playNextVideo();
+        });
+      }
     } else {
-      playerFrame.innerHTML = `<iframe
-        src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3"
+      const originParam = encodeURIComponent(window.location.origin);
+      playerFrame.innerHTML = `<iframe id="ytPlayerIframe"
+        src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&enablejsapi=1&origin=${originParam}"
         title="${escapeHtml(currentVideo.title)}"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
         allowfullscreen></iframe>`;
+      const ifr = $('ytPlayerIframe');
+      if (ifr) {
+        ifr.addEventListener('load', () => {
+          try {
+            ifr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*');
+          } catch (_) {}
+        });
+      }
     }
 
     watchTitle.textContent = currentVideo.title || 'Đang tải…';
+    miniTitle.textContent = currentVideo.title || 'Đang phát…';
     watchAuthor.textContent = currentVideo.author || 'YouTube';
     watchMeta.textContent = [currentVideo.views, currentVideo.published].filter(Boolean).join(' · ');
+    watchDescBox.style.display = 'none';
     document.title = `${currentVideo.title || 'Xem video'} — BiiPod`;
+
+    const lib = loadLib();
+    lib.history = [currentVideo, ...lib.history.filter((x) => x.id !== currentVideo.id)].slice(0, 100);
+    saveLib(lib);
     syncWatchButtons();
-    upsertItem(LS_HISTORY, currentVideo);
 
     try {
       const nextUrl = new URL(window.location.href);
@@ -203,10 +700,20 @@
         if (data.video) {
           currentVideo = Object.assign(currentVideo, data.video);
           watchTitle.textContent = currentVideo.title;
+          miniTitle.textContent = currentVideo.title;
           watchAuthor.textContent = currentVideo.author;
-          watchMeta.textContent = [currentVideo.views, currentVideo.published].filter(Boolean).join(' · ');
+          watchMeta.textContent = [currentVideo.subscribers, currentVideo.views, currentVideo.published].filter(Boolean).join(' · ');
           document.title = `${currentVideo.title} — BiiPod`;
-          upsertItem(LS_HISTORY, currentVideo);
+          if (currentVideo.description) {
+            watchDescText.textContent = currentVideo.description;
+            watchDescBox.classList.add('clamped');
+            btnDescToggle.textContent = 'Xem thêm';
+            watchDescBox.style.display = 'block';
+          }
+          const curLib = loadLib();
+          curLib.history = [currentVideo, ...curLib.history.filter((x) => x.id !== currentVideo.id)].slice(0, 100);
+          saveLib(curLib);
+          syncWatchButtons();
         }
         renderRelated(data.related || []);
       } else {
@@ -217,22 +724,12 @@
     }
   }
 
-  function closeWatchStage() {
-    watchStage.classList.remove('open');
-    playerFrame.innerHTML = '';
-    feedSection.style.display = 'block';
-    document.title = 'BiiPod — Xem video trực tuyến không quảng cáo · Đa nền tảng';
-    try {
-      const u = new URL(window.location.href);
-      u.searchParams.delete('v');
-      window.history.replaceState({}, '', u.toString());
-    } catch (_) {}
-  }
-
+  /* ==================== FEED / SEARCH / NAVIGATION ==================== */
   async function loadTrending(cat) {
     currentCat = cat || 'all';
-    closeWatchStage();
+    if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     catChips.style.display = 'flex';
+    feedActions.innerHTML = '';
     const labels = {
       all: 'Video thịnh hành hôm nay',
       music: 'Âm nhạc nổi bật',
@@ -243,7 +740,7 @@
       edu: 'Kiến thức & Học tập'
     };
     feedHeading.textContent = labels[currentCat] || 'Khám phá';
-    feedHint.textContent = 'Trực tiếp không cần đăng nhập · Lưu thư viện cục bộ';
+    feedHint.textContent = 'Phím tắt: / tìm kiếm · I thu nhỏ PiP · T rạp phim';
     videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tải danh sách video…</div>';
 
     try {
@@ -258,13 +755,23 @@
   async function runSearch(query) {
     const q = (query || '').trim();
     if (!q) return;
-    const directId = extractVideoId(q);
-    if (directId) {
-      openVideo(directId);
+    searchDrop.classList.remove('open');
+
+    const plId = extractPlaylistId(q);
+    if (plId && !extractVideoId(q)) {
+      await importYoutubePlaylist(plId, '');
       return;
     }
-    closeWatchStage();
+    const directId = extractVideoId(q);
+    if (directId) {
+      openVideo(directId, { keepQueue: false });
+      return;
+    }
+
+    recordSearch(q);
+    if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     catChips.style.display = 'none';
+    feedActions.innerHTML = '';
     feedHeading.textContent = `Kết quả tìm kiếm: “${q}”`;
     feedHint.textContent = 'Bấm vào video để phát ngay';
     videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tìm kiếm…</div>';
@@ -272,7 +779,7 @@
       const r = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
       const d = await r.json();
       if (d && d.directVideoId) {
-        openVideo(d.directVideoId);
+        openVideo(d.directVideoId, { keepQueue: false });
         return;
       }
       renderGrid((d && d.items) || [], `Không tìm thấy video nào cho “${escapeHtml(q)}”.`);
@@ -283,34 +790,180 @@
 
   function showLibrary(nav) {
     currentNav = nav;
-    closeWatchStage();
+    activePlaylistViewId = null;
+    if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
     document.querySelectorAll('.side-btn[data-nav]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-nav') === nav);
     });
-    if (nav === 'home') {
-      loadTrending(currentCat);
-      return;
-    }
+    refreshSidebarCounts();
+
+    if (nav === 'home') { loadTrending(currentCat); return; }
+    if (nav === 'playlists') { renderPlaylistsOverview(); return; }
+    if (nav === 'subs') { renderSubscriptionsView(); return; }
+
     catChips.style.display = 'none';
+    feedActions.innerHTML = '';
+    const lib = loadLib();
     if (nav === 'history') {
-      feedHeading.textContent = 'Video đã xem gần đây';
-      feedHint.textContent = 'Lưu riêng tư trên trình duyệt của bạn';
-      renderGrid(loadList(LS_HISTORY), 'Bạn chưa xem video nào.');
+      feedHeading.textContent = '🕒 Video đã xem gần đây';
+      feedHint.textContent = `${lib.history.length} video · Lưu riêng theo tài khoản đang đăng nhập`;
+      if (lib.history.length) {
+        const clr = document.createElement('button');
+        clr.className = 'btn sm ghost';
+        clr.textContent = '🗑 Xóa lịch sử';
+        clr.addEventListener('click', () => {
+          const c = loadLib(); c.history = []; saveLib(c); showLibrary('history'); showToast('Đã xóa lịch sử xem.');
+        });
+        feedActions.appendChild(clr);
+      }
+      renderGrid(lib.history, 'Bạn chưa xem video nào.');
     } else if (nav === 'watchlater') {
-      feedHeading.textContent = 'Danh sách Xem sau';
-      feedHint.textContent = 'Bấm 📌 Xem sau trên trình phát để lưu';
-      renderGrid(loadList(LS_LATER), 'Danh sách Xem sau đang trống.');
+      feedHeading.textContent = '📌 Danh sách Xem sau';
+      feedHint.textContent = `${lib.later.length} video`;
+      if (lib.later.length) {
+        const playAll = document.createElement('button');
+        playAll.className = 'btn sm primary';
+        playAll.textContent = '▶ Phát tất cả';
+        playAll.addEventListener('click', () => startQueue('Xem sau', lib.later, 0));
+        feedActions.appendChild(playAll);
+      }
+      renderGrid(lib.later, 'Danh sách Xem sau đang trống.', { playQueueName: 'Xem sau' });
     } else if (nav === 'liked') {
-      feedHeading.textContent = 'Video đã thích';
-      feedHint.textContent = 'Bấm ❤️ Thích trên trình phát để lưu';
-      renderGrid(loadList(LS_LIKED), 'Bạn chưa thích video nào.');
+      feedHeading.textContent = '❤️ Video đã thích';
+      feedHint.textContent = `${lib.liked.length} video`;
+      if (lib.liked.length) {
+        const playAll = document.createElement('button');
+        playAll.className = 'btn sm primary';
+        playAll.textContent = '▶ Phát tất cả';
+        playAll.addEventListener('click', () => startQueue('Video đã thích', lib.liked, 0));
+        feedActions.appendChild(playAll);
+      }
+      renderGrid(lib.liked, 'Bạn chưa thích video nào.', { playQueueName: 'Video đã thích' });
     }
   }
 
-  // Event bindings
-  searchForm.addEventListener('submit', (e) => {
-    e.preventDefault();
-    runSearch(searchInput.value);
+  /* ==================== PLAYLIST MODALS & YOUTUBE IMPORT ==================== */
+  function openSaveToPlaylistModal() {
+    if (!currentVideo) return;
+    plModalVideoTitle.textContent = currentVideo.title;
+    renderPlCheckList();
+    playlistModal.classList.add('open');
+  }
+
+  function renderPlCheckList() {
+    const lib = loadLib();
+    plCheckList.innerHTML = '';
+    if (!lib.playlists.length) {
+      plCheckList.innerHTML = '<div style="font-size:12.5px;color:#98a2bc;padding:6px 0;">Chưa có playlist nào — hãy gõ tên và bấm <strong>+ Tạo</strong> bên dưới.</div>';
+      return;
+    }
+    for (const pl of lib.playlists) {
+      const checked = currentVideo && pl.items.some((x) => x.id === currentVideo.id);
+      const row = document.createElement('div');
+      row.className = 'pl-check-row';
+      row.innerHTML = `<label><input type="checkbox" ${checked ? 'checked' : ''} /><span>${escapeHtml(pl.name)}</span></label><span class="hint">${pl.items.length}</span>`;
+      row.querySelector('input').addEventListener('change', (ev) => {
+        const cur = loadLib();
+        const target = cur.playlists.find((p) => p.id === pl.id);
+        if (!target || !currentVideo) return;
+        if (ev.target.checked) {
+          if (!target.items.some((x) => x.id === currentVideo.id)) target.items.push(currentVideo);
+          showToast(`✓ Đã lưu vào "${target.name}"`);
+        } else {
+          target.items = target.items.filter((x) => x.id !== currentVideo.id);
+          showToast(`Đã gỡ khỏi "${target.name}"`);
+        }
+        saveLib(cur);
+        renderPlCheckList();
+      });
+      plCheckList.appendChild(row);
+    }
+  }
+
+  function openImportPlModal() {
+    inpNewPlName.value = '';
+    inpYtPlUrl.value = '';
+    importPlModal.classList.add('open');
+  }
+
+  async function importYoutubePlaylist(ytListInput, customName) {
+    showToast('Đang nhập Playlist từ YouTube…');
+    try {
+      const r = await fetch(`/api/playlist?list=${encodeURIComponent(ytListInput)}`);
+      const d = await r.json();
+      if (!d || !d.ok || !d.items || !d.items.length) {
+        showToast((d && d.error) || 'Không lấy được video trong Playlist này.');
+        return;
+      }
+      const lib = loadLib();
+      const pl = {
+        id: 'pl_' + Date.now().toString(36),
+        name: (customName || d.title || 'Playlist YouTube').trim(),
+        items: d.items
+      };
+      lib.playlists.unshift(pl);
+      saveLib(lib);
+      importPlModal.classList.remove('open');
+      showToast(`✓ Đã nhập "${pl.name}" (${pl.items.length} video)!`);
+      openPlaylistDetailView(pl.id);
+    } catch (_) {
+      showToast('Lỗi kết nối khi nhập Playlist YouTube.');
+    }
+  }
+
+  /* ==================== ACCOUNT MODAL ==================== */
+  function renderSavedAccounts() {
+    const list = getAccounts();
+    const active = getActiveAccount();
+    savedAccountsList.innerHTML = '';
+    if (!list.length) {
+      savedAccountsList.innerHTML = '<div style="font-size:12.5px;color:#98a2bc;padding:4px 0;">Chưa có tài khoản nào được lưu. Tạo hồ sơ ngay bên dưới!</div>';
+      return;
+    }
+    for (const a of list) {
+      const isCur = active && active.id === a.id;
+      const row = document.createElement('div');
+      row.className = 'acct-row' + (isCur ? ' active' : '');
+      row.innerHTML = `
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <span class="avatar">${escapeHtml((a.name || a.email || 'U').charAt(0).toUpperCase())}</span>
+          <div style="min-width:0;">
+            <div style="font-weight:700;font-size:13.5px;">${escapeHtml(a.name || a.email)}</div>
+            <div style="font-size:11.5px;color:#98a2bc;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.email || '')}</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:5px;">
+          ${isCur ? '<span style="font-size:11px;color:#6ee7b7;font-weight:700;padding:4px 6px;">Đang dùng</span>' : '<button type="button" class="btn sm primary js-use">Chọn</button>'}
+          <button type="button" class="btn sm ghost js-rm" title="Xóa hồ sơ">🗑</button>
+        </div>
+      `;
+      const useBtn = row.querySelector('.js-use');
+      if (useBtn) {
+        useBtn.addEventListener('click', () => {
+          localStorage.setItem(LS_ACTIVE_ACCT, a.id);
+          syncAccountBadge();
+          syncWatchButtons();
+          renderSavedAccounts();
+          showToast(`✓ Đã chuyển sang tài khoản ${a.name || a.email}`);
+        });
+      }
+      row.querySelector('.js-rm').addEventListener('click', () => {
+        const next = getAccounts().filter((x) => x.id !== a.id);
+        saveAccounts(next);
+        if (isCur) localStorage.removeItem(LS_ACTIVE_ACCT);
+        syncAccountBadge();
+        renderSavedAccounts();
+      });
+      savedAccountsList.appendChild(row);
+    }
+  }
+
+  /* ==================== EVENT BINDINGS ==================== */
+  searchForm.addEventListener('submit', (e) => { e.preventDefault(); runSearch(searchInput.value); });
+  searchInput.addEventListener('focus', showSearchDropdown);
+  searchInput.addEventListener('input', showSearchDropdown);
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.search-wrap')) searchDrop.classList.remove('open');
   });
 
   document.querySelectorAll('#catChips .chip').forEach((chip) => {
@@ -325,38 +978,111 @@
     btn.addEventListener('click', () => showLibrary(btn.getAttribute('data-nav')));
   });
 
-  btnBackFeed.addEventListener('click', closeWatchStage);
+  btnBackFeed.addEventListener('click', enterMiniPip);
+  btnMiniPip.addEventListener('click', () => (isMiniPip ? exitMiniPip() : enterMiniPip()));
+  $('miniExpand').addEventListener('click', exitMiniPip);
+  $('miniClose').addEventListener('click', closeWatchStage);
+  $('miniPrev').addEventListener('click', playPrevVideo);
+  $('miniNext').addEventListener('click', playNextVideo);
   btnTheater.addEventListener('click', () => watchStage.classList.toggle('theater'));
+
+  $('qPrev').addEventListener('click', playPrevVideo);
+  $('qNext').addEventListener('click', playNextVideo);
+  $('qShuffle').addEventListener('click', () => { queue.shuffle = !queue.shuffle; renderQueueBox(); });
+  $('qLoop').addEventListener('click', () => { queue.loop = !queue.loop; renderQueueBox(); });
+  $('qClear').addEventListener('click', () => { queue = { name: '', items: [], index: -1, shuffle: false, loop: false }; renderQueueBox(); });
+
+  chkAutoplay.checked = localStorage.getItem(LS_AUTOPLAY) !== '0';
+  chkAutoplay.addEventListener('change', () => localStorage.setItem(LS_AUTOPLAY, chkAutoplay.checked ? '1' : '0'));
+
+  watchAuthor.addEventListener('click', () => {
+    if (currentVideo && currentVideo.author) {
+      searchInput.value = currentVideo.author;
+      runSearch(currentVideo.author);
+    }
+  });
+
+  btnDescToggle.addEventListener('click', () => {
+    const clamped = watchDescBox.classList.toggle('clamped');
+    btnDescToggle.textContent = clamped ? 'Xem thêm' : 'Thu gọn';
+  });
+
+  btnSubscribe.addEventListener('click', () => {
+    if (!currentVideo || !currentVideo.author) return;
+    const lib = loadLib();
+    const exists = lib.subs.some((s) => s.name === currentVideo.author);
+    lib.subs = exists
+      ? lib.subs.filter((s) => s.name !== currentVideo.author)
+      : [{ name: currentVideo.author, channelId: currentVideo.channelId || '' }, ...lib.subs];
+    saveLib(lib);
+    syncWatchButtons();
+    showToast(exists ? `Đã hủy đăng ký ${currentVideo.author}` : `🔔 Đã đăng ký kênh ${currentVideo.author}`);
+  });
 
   btnLike.addEventListener('click', () => {
     if (!currentVideo) return;
-    const on = toggleItem(LS_LIKED, currentVideo);
+    const lib = loadLib();
+    const exists = lib.liked.some((x) => x.id === currentVideo.id);
+    lib.liked = exists ? lib.liked.filter((x) => x.id !== currentVideo.id) : [currentVideo, ...lib.liked];
+    saveLib(lib);
     syncWatchButtons();
-    showToast(on ? '❤️ Đã thêm vào Video đã thích' : 'Đã bỏ thích');
+    showToast(exists ? 'Đã bỏ thích' : '❤️ Đã thêm vào Video đã thích');
   });
 
   btnWatchLater.addEventListener('click', () => {
     if (!currentVideo) return;
-    const on = toggleItem(LS_LATER, currentVideo);
+    const lib = loadLib();
+    const exists = lib.later.some((x) => x.id === currentVideo.id);
+    lib.later = exists ? lib.later.filter((x) => x.id !== currentVideo.id) : [currentVideo, ...lib.later];
+    saveLib(lib);
     syncWatchButtons();
-    showToast(on ? '📌 Đã lưu vào Xem sau' : 'Đã xóa khỏi Xem sau');
+    showToast(exists ? 'Đã xóa khỏi Xem sau' : '📌 Đã lưu vào Xem sau');
+  });
+
+  btnSavePlaylist.addEventListener('click', openSaveToPlaylistModal);
+  $('btnClosePlModal').addEventListener('click', () => playlistModal.classList.remove('open'));
+  playlistModal.addEventListener('click', (e) => { if (e.target === playlistModal) playlistModal.classList.remove('open'); });
+  $('btnQuickCreatePl').addEventListener('click', () => {
+    const name = (inpQuickPlaylist.value || '').trim();
+    if (!name) return;
+    const lib = loadLib();
+    const pl = { id: 'pl_' + Date.now().toString(36), name, items: currentVideo ? [currentVideo] : [] };
+    lib.playlists.unshift(pl);
+    saveLib(lib);
+    inpQuickPlaylist.value = '';
+    renderPlCheckList();
+    showToast(`✓ Đã tạo playlist "${name}"`);
+  });
+
+  $('btnCloseImportPl').addEventListener('click', () => importPlModal.classList.remove('open'));
+  importPlModal.addEventListener('click', (e) => { if (e.target === importPlModal) importPlModal.classList.remove('open'); });
+  $('btnConfirmImportPl').addEventListener('click', async () => {
+    const name = (inpNewPlName.value || '').trim();
+    const ytUrl = (inpYtPlUrl.value || '').trim();
+    if (ytUrl) {
+      await importYoutubePlaylist(ytUrl, name);
+      return;
+    }
+    if (!name) { showToast('Hãy nhập tên playlist hoặc dán link Playlist YouTube.'); return; }
+    const lib = loadLib();
+    const pl = { id: 'pl_' + Date.now().toString(36), name, items: [] };
+    lib.playlists.unshift(pl);
+    saveLib(lib);
+    importPlModal.classList.remove('open');
+    renderPlaylistsOverview();
+    showToast(`✓ Đã tạo playlist "${name}"`);
   });
 
   btnCopyUrl.addEventListener('click', async () => {
     if (!currentVideo) return;
     const ytUrl = `https://www.youtube.com/watch?v=${currentVideo.id}`;
-    try {
-      await navigator.clipboard.writeText(ytUrl);
-      showToast('📋 Đã sao chép đường dẫn video');
-    } catch (_) {
-      showToast(ytUrl);
-    }
+    try { await navigator.clipboard.writeText(ytUrl); showToast('📋 Đã sao chép đường dẫn video'); }
+    catch (_) { showToast(ytUrl); }
   });
 
   btnSendLinkPod.addEventListener('click', async () => {
     if (!currentVideo) return;
     const ytUrl = `https://www.youtube.com/watch?v=${currentVideo.id}`;
-    // Thử gửi thẳng sang LinkPod Desktop cục bộ trước, không có thì mở LinkPod Web Studio
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 900);
@@ -367,28 +1093,117 @@
         signal: ctrl.signal
       });
       clearTimeout(t);
-      if (r.ok) {
-        showToast('✓ Đã gửi sang LinkPod trên máy để tải ngay!');
-        return;
-      }
+      if (r.ok) { showToast('✓ Đã gửi sang LinkPod trên máy để tải ngay!'); return; }
     } catch (_) {}
     window.open(`https://linkpod.pages.dev/?url=${encodeURIComponent(ytUrl)}#web-downloader`, '_blank', 'noopener');
   });
 
-  // Server modal
-  btnServerCfg.addEventListener('click', () => {
+  // Account & Settings Modal
+  btnAccount.addEventListener('click', () => {
+    renderSavedAccounts();
     serverUrlInput.value = localStorage.getItem(LS_SERVER) || '';
-    serverModal.classList.add('open');
+    accountModal.classList.add('open');
   });
-  btnCloseModal.addEventListener('click', () => serverModal.classList.remove('open'));
-  serverModal.addEventListener('click', (e) => { if (e.target === serverModal) serverModal.classList.remove('open'); });
-  btnSaveServer.addEventListener('click', () => {
-    localStorage.setItem(LS_SERVER, serverUrlInput.value.trim().replace(/\/+$/, ''));
-    serverModal.classList.remove('open');
-    showToast('✓ Đã lưu cấu hình nguồn phát.');
+  $('btnCloseAcctModal').addEventListener('click', () => accountModal.classList.remove('open'));
+  accountModal.addEventListener('click', (e) => { if (e.target === accountModal) accountModal.classList.remove('open'); });
+  document.querySelectorAll('[data-atab]').forEach((tabBtn) => {
+    tabBtn.addEventListener('click', () => {
+      const target = tabBtn.getAttribute('data-atab');
+      document.querySelectorAll('[data-atab]').forEach((b) => {
+        b.className = 'btn sm ' + (b === tabBtn ? 'primary' : 'ghost');
+      });
+      ['profile', 'sync', 'server'].forEach((k) => {
+        $(`atab-${k}`).style.display = (k === target) ? 'block' : 'none';
+      });
+    });
   });
 
-  // PWA install prompt & Service Worker
+  $('btnLoginAcct').addEventListener('click', () => {
+    const name = (inpAcctName.value || '').trim();
+    const email = (inpAcctId.value || '').trim();
+    if (!name && !email) { showToast('Vui lòng nhập tên hiển thị hoặc Email / SĐT.'); return; }
+    const list = getAccounts();
+    const id = 'u_' + btoa(unescape(encodeURIComponent((email || name).toLowerCase()))).replace(/[^a-z0-9]/gi, '').slice(0, 14);
+    const existing = list.find((a) => a.id === id);
+    if (existing) {
+      if (name) existing.name = name;
+      if (email) existing.email = email;
+    } else {
+      list.unshift({ id, name: name || email.split('@')[0], email });
+    }
+    saveAccounts(list);
+    localStorage.setItem(LS_ACTIVE_ACCT, id);
+    inpAcctName.value = '';
+    inpAcctId.value = '';
+    syncAccountBadge();
+    syncWatchButtons();
+    renderSavedAccounts();
+    showToast(`✓ Đã đăng nhập hồ sơ ${name || email}`);
+  });
+
+  $('btnLogoutAcct').addEventListener('click', () => {
+    localStorage.removeItem(LS_ACTIVE_ACCT);
+    syncAccountBadge();
+    syncWatchButtons();
+    renderSavedAccounts();
+    showToast('Đã chuyển sang chế độ Khách.');
+  });
+
+  $('btnExportLib').addEventListener('click', () => {
+    const acct = getActiveAccount();
+    const payload = { version: 1, exportedAt: new Date().toISOString(), account: acct, library: loadLib() };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `biipod-backup-${(acct && acct.name ? acct.name : 'guest').replace(/\s+/g, '_')}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    showToast('📤 Đã tải xuống file sao lưu thư viện BiiPod.');
+  });
+
+  $('inpImportLib').addEventListener('change', async (ev) => {
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    try {
+      const obj = JSON.parse(await file.text());
+      const incoming = obj && (obj.library || obj);
+      if (!incoming || typeof incoming !== 'object') throw new Error('Sai định dạng');
+      saveLib(Object.assign(defaultLib(), incoming));
+      syncWatchButtons();
+      showToast('📥 Đã nhập thư viện (Playlist, Kênh đăng ký, Lịch sử) thành công!');
+      if (currentNav !== 'home') showLibrary(currentNav);
+    } catch (_) {
+      showToast('File sao lưu không hợp lệ.');
+    }
+    ev.target.value = '';
+  });
+
+  $('btnSaveServer').addEventListener('click', () => {
+    localStorage.setItem(LS_SERVER, serverUrlInput.value.trim().replace(/\/+$/, ''));
+    showToast('✓ Đã lưu cấu hình Server phát.');
+  });
+
+  // Phím tắt chuẩn YouTube
+  document.addEventListener('keydown', (e) => {
+    const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+    const typing = tag === 'input' || tag === 'textarea';
+    if (e.key === 'Escape') {
+      accountModal.classList.remove('open');
+      playlistModal.classList.remove('open');
+      importPlModal.classList.remove('open');
+      searchDrop.classList.remove('open');
+      return;
+    }
+    if (typing) return;
+    if (e.key === '/') { e.preventDefault(); searchInput.focus(); searchInput.select(); }
+    else if ((e.key === 'i' || e.key === 'I') && currentVideo) { isMiniPip ? exitMiniPip() : enterMiniPip(); }
+    else if ((e.key === 't' || e.key === 'T') && currentVideo && !isMiniPip) { watchStage.classList.toggle('theater'); }
+    else if (e.shiftKey && (e.key === 'N' || e.key === 'n') && currentVideo) { playNextVideo(); }
+    else if (e.shiftKey && (e.key === 'P' || e.key === 'p') && currentVideo) { playPrevVideo(); }
+  });
+
+  // PWA
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
@@ -407,12 +1222,16 @@
     });
   }
 
-  // Khởi tạo theo URL query (?v=... hoặc ?q=...)
+  // Khởi tạo
+  syncAccountBadge();
   const params = new URLSearchParams(window.location.search);
   const initV = extractVideoId(params.get('v') || '');
+  const initList = extractPlaylistId(params.get('list') || '');
   const initQ = params.get('q') || '';
-  if (initV) {
-    openVideo(initV);
+  if (initList && !initV) {
+    importYoutubePlaylist(initList, '');
+  } else if (initV) {
+    openVideo(initV, { keepQueue: false });
   } else if (initQ) {
     searchInput.value = initQ;
     runSearch(initQ);

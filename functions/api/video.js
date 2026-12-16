@@ -18,8 +18,11 @@ export async function onRequestGet(context) {
     const nextData = await callInnertube('next', { videoId: id });
     let title = '';
     let author = '';
+    let channelId = '';
+    let subscribers = '';
     let views = '';
     let published = '';
+    let description = '';
 
     (function findMeta(o) {
       if (!o || typeof o !== 'object') return;
@@ -31,7 +34,14 @@ export async function onRequestGet(context) {
       }
       if (o.videoSecondaryInfoRenderer) {
         const s = o.videoSecondaryInfoRenderer;
-        if (!author) author = textOf(s.owner?.videoOwnerRenderer?.title);
+        const owner = s.owner?.videoOwnerRenderer;
+        if (!author && owner) author = textOf(owner.title);
+        if (!channelId && owner?.navigationEndpoint?.browseEndpoint?.browseId) {
+          channelId = owner.navigationEndpoint.browseEndpoint.browseId;
+        }
+        if (!subscribers && owner) subscribers = textOf(owner.subscriberCountText);
+        if (!description && s.attributedDescription?.content) description = s.attributedDescription.content;
+        if (!description && s.description) description = textOf(s.description);
       }
       if (Array.isArray(o)) {
         for (let i = 0; i < o.length; i++) findMeta(o[i]);
@@ -48,8 +58,11 @@ export async function onRequestGet(context) {
         id,
         title: title || `Video ${id}`,
         author: author || 'YouTube',
+        channelId,
+        subscribers,
         views,
         published,
+        description: (description || '').slice(0, 2500),
         thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
       },
       related
