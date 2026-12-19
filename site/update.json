@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.1",
-    "versionCode":  8,
-    "apkUrl":  "https://biipod.pages.dev/BiiPod-TV-latest.apk",
-    "notes":  "BiiPod TV v1.1.1: Tua nhanh/lui hien thanh tien trinh + cham vi tri + moc thoi gian \u0026 tong giay tua ngay ca khi an thanh cong cu; them logo avatar tai khoan co dinh goc tren ben phai de biet ngay trang thai dang nhap."
+  "version": "1.1.2",
+  "versionCode": 9,
+  "apkUrl": "https://biipod.pages.dev/BiiPod-TV-latest.apk",
+  "notes": "BiiPod TV v1.1.2: Sua loi ket trong o Tim kiem tren TV Box (remote IR/Bluetooth): mui ten len/xuong/trai/phai va nut Back thoat ra khoi o duoc; ban phim chi mo khi bam OK; nut Tim khong con ket 'Dang tim...' khi loi mang."
 }

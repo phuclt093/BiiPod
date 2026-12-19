@@ -15,15 +15,25 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.view.KeyEvent as AndroidKey
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Button
@@ -57,42 +67,93 @@ fun SearchScreen(
     val libState by BiiPodRepository.library(ctx).state.collectAsState()
 
     var provider by remember { mutableStateOf(SearchProvider.YOUTUBE) }
-    var query by remember { mutableStateOf("") }
+    // TextFieldValue (không chỉ String) để biết vị trí con trỏ khi quyết định D-pad trái/phải thoát khỏi ô.
+    var field by remember { mutableStateOf(TextFieldValue("")) }
+    val query = field.text
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var results by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var fieldFocused by remember { mutableStateOf(false) }
+    var lastSearched by remember { mutableStateOf<String?>(null) }
 
     val focus = remember { FocusRequester() }
+    val searchButtonFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Focus sẵn vào ô nhập nhưng KHÔNG bật bàn phím (showKeyboardOnFocus = false): bấm OK mới gõ.
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
 
     LaunchedEffect(query) {
         val q = query.trim()
-        if (q.length < 2) {
+        if (q.length < 2 || q == lastSearched) {
             suggestions = emptyList()
             return@LaunchedEffect
         }
         delay(280)
-        suggestions = BiiPodRepository.suggest(ctx, q)
+        suggestions = runCatching { BiiPodRepository.suggest(ctx, q) }.getOrDefault(emptyList())
     }
 
     fun executeSearch(keyword: String, targetProvider: SearchProvider = provider) {
         val q = keyword.trim()
         if (q.isEmpty() || searching) return
-        query = q
+        lastSearched = q
+        field = TextFieldValue(q, TextRange(q.length))
+        suggestions = emptyList()
         provider = targetProvider
         searching = true
         message = null
+        keyboard?.hide()
         scope.launch {
-            val resp = BiiPodRepository.search(ctx, q, targetProvider)
-            results = resp.videos
-            if (resp.error != null) {
-                message = resp.error
-            } else if (results.isEmpty()) {
-                message = "Không tìm thấy kết quả trên ${targetProvider.label} cho \"$q\""
+            try {
+                val resp = BiiPodRepository.search(ctx, q, targetProvider)
+                results = resp.videos
+                if (resp.error != null) {
+                    message = resp.error
+                } else if (results.isEmpty()) {
+                    message = "Không tìm thấy kết quả trên ${targetProvider.label} cho \"$q\""
+                }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                results = emptyList()
+                message = "Lỗi tìm kiếm: ${e.message ?: e.javaClass.simpleName}"
+            } finally {
+                // Luôn mở khoá: trước đây lỗi bất ngờ làm nút kẹt "Đang tìm…" và chặn mọi lần tìm sau.
+                searching = false
             }
-            searching = false
+        }
+    }
+
+    /**
+     * D-pad trong ô nhập. Compose 1.7 chỉ tự chuyển focus khi phím đến từ thiết bị D-pad "thật"
+     * (bỏ qua thiết bị ảo và sự kiện source = KEYBOARD), nên remote IR/Bluetooth của nhiều TV box
+     * bị kẹt trong ô: trái/phải chỉ dời con trỏ, lên/xuống không làm gì. Tự xử lý mọi nguồn phím.
+     */
+    fun onFieldKey(e: KeyEvent): Boolean {
+        val down = e.type == KeyEventType.KeyDown
+        val sel = field.selection
+        return when (e.nativeKeyEvent.keyCode) {
+            AndroidKey.KEYCODE_DPAD_UP -> { if (down) focusManager.moveFocus(FocusDirection.Up); true }
+            AndroidKey.KEYCODE_DPAD_DOWN -> {
+                if (down) { keyboard?.hide(); focusManager.moveFocus(FocusDirection.Down) }
+                true
+            }
+            // Trái/phải: dời con trỏ như thường; đến mép chữ mới thoát ra menu / nút Tìm.
+            AndroidKey.KEYCODE_DPAD_LEFT ->
+                if (sel.collapsed && sel.start == 0) { if (down) focusManager.moveFocus(FocusDirection.Left); true } else false
+            AndroidKey.KEYCODE_DPAD_RIGHT ->
+                if (sel.collapsed && sel.end >= field.text.length) { if (down) runCatching { searchButtonFocus.requestFocus() }; true } else false
+            AndroidKey.KEYCODE_DPAD_CENTER -> { if (down) keyboard?.show(); true }
+            // Remote gửi ENTER cho nút OK: ô trống thì mở bàn phím; có chữ thì để ImeAction.Search chạy.
+            AndroidKey.KEYCODE_ENTER, AndroidKey.KEYCODE_NUMPAD_ENTER ->
+                if (query.isBlank()) { if (down) keyboard?.show(); true } else false
+            // Back khi bàn phím đã ẩn: rời ô sang nút Tìm (Back lần nữa mới về Trang chủ qua BackHandler).
+            // Bàn phím đang mở thì IME tự nuốt Back để đóng bàn phím, sự kiện không tới đây.
+            AndroidKey.KEYCODE_BACK, AndroidKey.KEYCODE_ESCAPE -> {
+                if (!down) { keyboard?.hide(); runCatching { searchButtonFocus.requestFocus() } }
+                true
+            }
+            else -> false
         }
     }
 
@@ -156,22 +217,25 @@ fun SearchScreen(
                     )
                 }
                 BasicTextField(
-                    value = query,
-                    onValueChange = { query = it },
+                    value = field,
+                    onValueChange = { field = it },
                     singleLine = true,
                     textStyle = TextStyle(color = TextMain, fontSize = 18.sp),
                     cursorBrush = SolidColor(Accent),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search, showKeyboardOnFocus = false),
                     keyboardActions = KeyboardActions(onSearch = { executeSearch(query) }),
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(focus)
-                        .onFocusChanged { fieldFocused = it.isFocused },
+                        .onFocusChanged { fieldFocused = it.isFocused }
+                        // Đặt ngoài cùng để nhận phím trước bộ xử lý D-pad nội bộ của BasicTextField.
+                        .onPreviewKeyEvent(::onFieldKey),
                 )
             }
 
             Button(
                 onClick = { executeSearch(query) },
+                modifier = Modifier.focusRequester(searchButtonFocus),
                 colors = ButtonDefaults.colors(
                     containerColor = Accent,
                     contentColor = Color.White,
