@@ -69,8 +69,12 @@ class ServerApiClient(baseUrl: String) {
     suspend fun feed(tabKey: String): FeedResponse =
         client.get("$base/api/feed") { parameter("tab", tabKey) }.body()
 
-    suspend fun search(query: String): SearchResponse =
-        client.get("$base/api/search") { parameter("q", query) }.body()
+    /** type="channel" → chỉ kênh; mặc định server trả video + kênh liên quan. */
+    suspend fun search(query: String, channelsOnly: Boolean = false): SearchResponse =
+        client.get("$base/api/search") {
+            parameter("q", query)
+            if (channelsOnly) parameter("type", "channel")
+        }.body()
 
     /** /api/channel/[id] của vitube-web (tab: videos | live | shorts). */
     suspend fun channel(channelId: String, tab: String): ChannelPage =

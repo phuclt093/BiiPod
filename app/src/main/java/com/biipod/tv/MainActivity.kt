@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
                                 Screen.Search -> SearchScreen(
                                     onPick = { openVideo(it) },
                                     onOpenAccount = { screen = Screen.Account },
+                                    onOpenChannel = { id, name -> openChannel(id, name) },
                                 )
 
                                 Screen.Library -> LibraryScreen(

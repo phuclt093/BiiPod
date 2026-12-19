@@ -220,10 +220,23 @@ fun SubscriptionsScreen(
 }
 
 @Composable
-private fun ChannelChip(channel: SubChannel, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ChannelChip(channel: SubChannel, onClick: () -> Unit, modifier: Modifier = Modifier) =
+    ChannelCard(name = channel.name, avatar = channel.avatar, onClick = onClick, modifier = modifier)
+
+/** Thẻ kênh (avatar tròn + tên + số người đăng ký) dùng ở Kênh đăng ký và kết quả Tìm kiếm. */
+@Composable
+fun ChannelCard(
+    name: String,
+    avatar: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String = "",
+    verified: Boolean = false,
+    width: Int = 112,
+) {
     Surface(
         onClick = onClick,
-        modifier = modifier.width(112.dp),
+        modifier = modifier.width(width.dp),
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(14.dp)),
         scale = ClickableSurfaceDefaults.scale(focusedScale = 1.06f),
         border = ClickableSurfaceDefaults.border(
@@ -233,11 +246,14 @@ private fun ChannelChip(channel: SubChannel, onClick: () -> Unit, modifier: Modi
         colors = ClickableSurfaceDefaults.colors(containerColor = Color.Transparent, focusedContainerColor = SurfaceElevated),
     ) {
         Column(Modifier.fillMaxWidth().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Avatar(channel.avatar, channel.name, 64)
+            Avatar(avatar, name, if (width >= 150) 84 else 64)
             Text(
-                channel.name, color = TextMain, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                if (verified) "$name ✓" else name, color = TextMain, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp),
             )
+            if (subtitle.isNotBlank()) {
+                Text(subtitle, color = TextSub, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
         }
     }
 }

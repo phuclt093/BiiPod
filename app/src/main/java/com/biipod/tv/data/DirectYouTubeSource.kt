@@ -11,6 +11,7 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
 import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
 import org.schabi.newpipe.extractor.downloader.Downloader
@@ -100,11 +101,32 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
             )
         }
 
-    suspend fun search(query: String): SearchResponse = withContext(Dispatchers.IO) {
-        ensureInit()
+    /**
+     * Màn Tìm kiếm. channelsOnly=false dùng bộ lọc mặc định của YouTube (giống ô tìm trên youtube.com):
+     * trả video kèm kênh khi thật sự liên quan (thử "pops anime": 14 video + 2 kênh).
+     * channelsOnly=true dùng bộ lọc "channels" (20 kênh). Trang chủ vẫn dùng searchInternal (chỉ video).
+     */
+    suspend fun search(query: String, channelsOnly: Boolean = false): SearchResponse = withContext(Dispatchers.IO) {
         try {
-            val list = searchInternal(query)
-            SearchResponse(videos = list)
+            ensureInit()
+            val filters = if (channelsOnly) listOf("channels") else emptyList()
+            val qh = ServiceList.YouTube.searchQHFactory.fromQuery(query, filters, "")
+            val items = SearchInfo.getInfo(ServiceList.YouTube, qh).relatedItems
+            val channels = items.filterIsInstance<ChannelInfoItem>().mapNotNull { c ->
+                val id = channelIdFromUrl(c.url).ifBlank { return@mapNotNull null }
+                ChannelItem(
+                    id = id,
+                    name = c.name.orEmpty(),
+                    avatar = c.thumbnails.maxByOrNull { it.width }?.url.orEmpty(),
+                    subsText = formatSubscribers(c.subscriberCount),
+                    verified = c.isVerified,
+                )
+            }.distinctBy { it.id }
+            val videos = items.filterIsInstance<StreamInfoItem>()
+                .mapNotNull(::mapStreamItem)
+                .distinctBy { it.id }
+                .take(30)
+            SearchResponse(videos = videos, channels = channels)
         } catch (e: Throwable) {
             SearchResponse(videos = emptyList(), error = e.message ?: "Lỗi tìm kiếm YouTube")
         }

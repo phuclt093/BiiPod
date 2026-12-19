@@ -237,6 +237,18 @@ data class FeedResponse(
 data class SearchResponse(
     val videos: List<VideoItem> = emptyList(),
     val error: String? = null,
+    /** Kênh khớp từ khoá (YouTube chỉ trả khi thật sự liên quan; chế độ "Kênh" trả toàn kênh). */
+    val channels: List<ChannelItem> = emptyList(),
+)
+
+/** Kênh trong kết quả tìm kiếm — cùng dạng mapChannel của vitube-web. */
+@Serializable
+data class ChannelItem(
+    val id: String = "",
+    val name: String = "",
+    val avatar: String = "",
+    val subsText: String = "",
+    val verified: Boolean = false,
 )
 
 @Serializable

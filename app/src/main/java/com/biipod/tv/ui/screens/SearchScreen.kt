@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -40,6 +41,7 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
 import androidx.tv.material3.Text
 import com.biipod.tv.data.BiiPodRepository
+import com.biipod.tv.data.ChannelItem
 import com.biipod.tv.data.QUICK_SEARCH_CHIPS
 import com.biipod.tv.data.SearchProvider
 import com.biipod.tv.data.VideoItem
@@ -54,6 +56,15 @@ import com.biipod.tv.ui.theme.TextSub
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/** Kết quả tìm gần nhất, giữ trong bộ nhớ tiến trình (không ghi đĩa) để quay lại không phải tìm lại. */
+private object SearchMemory {
+    var provider: SearchProvider = SearchProvider.YOUTUBE
+    var query: String = ""
+    var results: List<VideoItem> = emptyList()
+    var channels: List<ChannelItem> = emptyList()
+    var channelsOnly: Boolean = false
+}
+
 /**
  * Tìm kiếm đa nguồn (YouTube & Bilibili) kèm gợi ý tiếng Việt UTF-8 tức thì.
  */
@@ -61,21 +72,31 @@ import kotlinx.coroutines.launch
 fun SearchScreen(
     onPick: (VideoItem) -> Unit,
     onOpenAccount: () -> Unit,
+    onOpenChannel: (String, String) -> Unit = { _, _ -> },
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val libState by BiiPodRepository.library(ctx).state.collectAsState()
 
-    var provider by remember { mutableStateOf(SearchProvider.YOUTUBE) }
+    // Khôi phục lần tìm trước: mở kênh / video từ kết quả rồi Back sẽ thấy lại đúng kết quả cũ.
+    val saved = SearchMemory
+    var provider by remember { mutableStateOf(saved.provider) }
     // TextFieldValue (không chỉ String) để biết vị trí con trỏ khi quyết định D-pad trái/phải thoát khỏi ô.
-    var field by remember { mutableStateOf(TextFieldValue("")) }
+    var field by remember { mutableStateOf(TextFieldValue(saved.query, TextRange(saved.query.length))) }
     val query = field.text
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
-    var results by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
+    var results by remember { mutableStateOf(saved.results) }
+    var channels by remember { mutableStateOf(saved.channels) }
+    // Bộ lọc giống YouTube: Video (kèm kênh liên quan ở đầu) hoặc chỉ Kênh. Bilibili chỉ có video.
+    var channelsOnly by remember { mutableStateOf(saved.channelsOnly) }
     var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var fieldFocused by remember { mutableStateOf(false) }
-    var lastSearched by remember { mutableStateOf<String?>(null) }
+    var lastSearched by remember { mutableStateOf<String?>(saved.query.ifBlank { null }) }
+    SideEffect {
+        saved.provider = provider; saved.query = lastSearched.orEmpty()
+        saved.results = results; saved.channels = channels; saved.channelsOnly = channelsOnly
+    }
 
     val focus = remember { FocusRequester() }
     val searchButtonFocus = remember { FocusRequester() }
@@ -94,28 +115,33 @@ fun SearchScreen(
         suggestions = runCatching { BiiPodRepository.suggest(ctx, q) }.getOrDefault(emptyList())
     }
 
-    fun executeSearch(keyword: String, targetProvider: SearchProvider = provider) {
+    fun executeSearch(keyword: String, targetProvider: SearchProvider = provider, onlyChannels: Boolean = channelsOnly) {
         val q = keyword.trim()
         if (q.isEmpty() || searching) return
         lastSearched = q
         field = TextFieldValue(q, TextRange(q.length))
         suggestions = emptyList()
         provider = targetProvider
+        // Bilibili không có tìm kênh: luôn về chế độ Video.
+        val wantChannels = onlyChannels && targetProvider == SearchProvider.YOUTUBE
+        channelsOnly = wantChannels
         searching = true
         message = null
         keyboard?.hide()
         scope.launch {
             try {
-                val resp = BiiPodRepository.search(ctx, q, targetProvider)
-                results = resp.videos
+                val resp = BiiPodRepository.search(ctx, q, targetProvider, wantChannels)
+                results = if (wantChannels) emptyList() else resp.videos
+                channels = resp.channels
                 if (resp.error != null) {
                     message = resp.error
-                } else if (results.isEmpty()) {
-                    message = "Không tìm thấy kết quả trên ${targetProvider.label} cho \"$q\""
+                } else if (results.isEmpty() && channels.isEmpty()) {
+                    message = "Không tìm thấy ${if (wantChannels) "kênh" else "kết quả"} trên ${targetProvider.label} cho \"$q\""
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 results = emptyList()
+                channels = emptyList()
                 message = "Lỗi tìm kiếm: ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 // Luôn mở khoá: trước đây lỗi bất ngờ làm nút kẹt "Đang tìm…" và chặn mọi lần tìm sau.
@@ -184,6 +210,24 @@ fun SearchScreen(
                         focusedContentColor = Color.Black,
                     ),
                 ) { Text(p.label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
+            }
+            if (provider == SearchProvider.YOUTUBE) {
+                Text("│", color = TextSub, fontSize = 16.sp)
+                listOf(false to "▶ Video", true to "◉ Kênh").forEach { (onlyCh, label) ->
+                    val active = channelsOnly == onlyCh
+                    Button(
+                        onClick = {
+                            channelsOnly = onlyCh
+                            if (query.isNotBlank()) executeSearch(query, provider, onlyCh)
+                        },
+                        colors = ButtonDefaults.colors(
+                            containerColor = if (active) Accent else Surface,
+                            contentColor = Color.White,
+                            focusedContainerColor = Color.White,
+                            focusedContentColor = Color.Black,
+                        ),
+                    ) { Text(label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
+                }
             }
             Spacer(Modifier.weight(1f))
             AccountBadge(onClick = onOpenAccount)
@@ -259,7 +303,7 @@ fun SearchScreen(
             }
         }
 
-        if (results.isEmpty() && !searching) {
+        if (results.isEmpty() && channels.isEmpty() && !searching) {
             if (libState.recentSearches.isNotEmpty()) {
                 Spacer(Modifier.height(16.dp))
                 Text("Tìm gần đây", color = TextSub, fontSize = 13.sp)
@@ -294,13 +338,42 @@ fun SearchScreen(
             Spacer(Modifier.height(10.dp))
         }
 
-        if (results.isNotEmpty()) {
+        if (channelsOnly && channels.isNotEmpty()) {
+            // Chế độ "Kênh": lưới thẻ kênh, bấm để mở trang kênh.
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 168.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(bottom = 36.dp),
+            ) {
+                items(channels, key = { it.id }) { c ->
+                    ChannelCard(
+                        name = c.name, avatar = c.avatar, subtitle = c.subsText, verified = c.verified, width = 168,
+                        onClick = { onOpenChannel(c.id, c.name) },
+                    )
+                }
+            }
+        } else if (results.isNotEmpty() || channels.isNotEmpty()) {
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 248.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 contentPadding = PaddingValues(bottom = 36.dp),
             ) {
+                // Giống YouTube: kênh khớp từ khoá hiện thành hàng riêng ở đầu kết quả.
+                if (channels.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+                    Column {
+                        Text("Kênh", color = TextSub, fontSize = 13.sp)
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                            items(channels.take(6), key = { it.id }) { c ->
+                                ChannelCard(
+                                    name = c.name, avatar = c.avatar, subtitle = c.subsText, verified = c.verified, width = 140,
+                                    onClick = { onOpenChannel(c.id, c.name) },
+                                )
+                            }
+                        }
+                    }
+                }
                 items(results, key = { it.id }) { v ->
                     VideoCard(item = v, onClick = { onPick(v) })
                 }

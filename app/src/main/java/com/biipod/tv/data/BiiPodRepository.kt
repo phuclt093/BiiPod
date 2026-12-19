@@ -102,6 +102,7 @@ object BiiPodRepository {
         ctx: Context,
         query: String,
         provider: SearchProvider = SearchProvider.YOUTUBE,
+        channelsOnly: Boolean = false,
     ): SearchResponse {
         library(ctx).addSearchQuery(query)
         val cfg = currentSettings(ctx)
@@ -114,10 +115,10 @@ object BiiPodRepository {
             }
         }
         return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
-            runCatching { serverApi(cfg.serverUrl).search(query) }
+            runCatching { serverApi(cfg.serverUrl).search(query, channelsOnly) }
                 .getOrElse { SearchResponse(error = "Lỗi tìm kiếm server: ${it.message}") }
         } else {
-            direct.search(query)
+            direct.search(query, channelsOnly)
         }
     }
 

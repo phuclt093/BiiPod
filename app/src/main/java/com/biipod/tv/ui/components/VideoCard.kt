@@ -23,7 +23,9 @@ import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.Glow
 import androidx.tv.material3.Surface
 import androidx.tv.material3.Text
+import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
+import com.biipod.tv.data.BiiPodRepository
 import com.biipod.tv.data.VideoItem
 import com.biipod.tv.ui.theme.Accent
 import com.biipod.tv.ui.theme.LiveRed
@@ -48,6 +50,12 @@ fun VideoCard(
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     val shape = RoundedCornerShape(10.dp)
+    // Video ở Trang chủ / Tìm kiếm / Kênh tải mới từ YouTube nên không kèm vị trí đã xem:
+    // tra lịch sử (trình phát lưu mỗi 10 giây) để vẽ thanh tiến trình giống YouTube.
+    val history = BiiPodRepository.library(LocalContext.current).state.collectAsState().value.history
+    val progress = remember(item.id, item.watchProgress, history) {
+        item.watchProgress.takeIf { it > 0f } ?: (history.firstOrNull { it.id == item.id }?.watchProgress ?: 0f)
+    }
 
     Column(
         modifier
@@ -98,7 +106,7 @@ fun VideoCard(
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = 6.dp, bottom = if (item.watchProgress > 0.02f) 10.dp else 6.dp)
+                            .padding(end = 6.dp, bottom = if (progress > 0.02f) 10.dp else 6.dp)
                             .background(
                                 if (item.isLive) LiveRed else Color(0xCC0D0E14),
                                 RoundedCornerShape(4.dp),
@@ -107,7 +115,7 @@ fun VideoCard(
                     )
                 }
 
-                if (item.watchProgress > 0.02f) {
+                if (progress > 0.02f && !item.isLive) {
                     Box(
                         Modifier
                             .align(Alignment.BottomStart)
@@ -118,8 +126,8 @@ fun VideoCard(
                         Box(
                             Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(item.watchProgress)
-                                .background(Accent)
+                                .fillMaxWidth(progress)
+                                .background(LiveRed)
                         )
                     }
                 }
