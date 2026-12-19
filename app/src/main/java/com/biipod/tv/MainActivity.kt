@@ -4,9 +4,13 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import com.biipod.tv.ui.theme.Bg
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -19,6 +23,8 @@ import com.biipod.tv.player.BiiPodPlayerScreen
 import com.biipod.tv.ui.components.NavItem
 import com.biipod.tv.ui.components.NavRail
 import com.biipod.tv.ui.screens.AccountScreen
+import com.biipod.tv.ui.screens.ChannelScreen
+import com.biipod.tv.ui.screens.SubscriptionsScreen
 import com.biipod.tv.ui.screens.HomeScreen
 import com.biipod.tv.ui.screens.LibraryScreen
 import com.biipod.tv.ui.screens.SearchScreen
@@ -35,17 +41,38 @@ private sealed interface Screen {
     data object Settings : Screen
     data object Update : Screen
     data object ServerSetup : Screen
+    /** Kênh đăng ký */
+    data object Channels : Screen
+    /** Trang một kênh; back = màn hình trước khi mở (không quay lại trình phát để khỏi phát lại từ đầu). */
+    data class Channel(val id: String, val name: String, val back: Screen) : Screen
     data class Play(val video: VideoItem, val queue: List<VideoItem> = emptyList()) : Screen
 }
 
 private val NAV_ITEMS = listOf(
     NavItem("home", "Trang chủ", "⌂"),
     NavItem("search", "Tìm kiếm", "⌕"),
+    NavItem("channels", "Kênh", "◉"),
     NavItem("library", "Thư viện", "☰"),
     NavItem("account", "Tài khoản", "☺"),
     NavItem("update", "Cập nhật", "↻"),
     NavItem("settings", "Cài đặt", "⚙"),
 )
+
+/**
+ * Lề an toàn chống overscan: nhiều TV / máy chiếu cắt 3–8% mỗi cạnh nên menu trái và nút góc phải bị mất.
+ * Tính theo % kích thước màn hình thật (giống "title safe area" của Android TV), nền phủ kín phần lề.
+ */
+@Composable
+private fun TvSafeArea(percent: Int, content: @Composable () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Bg)) {
+        val p = percent.coerceIn(0, 10) / 100f
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(horizontal = maxWidth * p, vertical = maxHeight * p)
+        ) { content() }
+    }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,18 +101,31 @@ class MainActivity : ComponentActivity() {
                     screen = Screen.Update
                 }
 
+                fun openChannel(id: String, name: String) {
+                    if (id.isBlank()) return
+                    val back = when (val cur = screen) {
+                        is Screen.Play -> previousScreen
+                        is Screen.Channel -> cur.back
+                        else -> cur
+                    }
+                    screen = Screen.Channel(id, name, back)
+                }
+
                 val current = screen
                 val fullBleed = current is Screen.Play || current is Screen.ServerSetup || current is Screen.Update
 
+                if (current is Screen.Play) {
+                    // Video luôn tràn màn hình (TV cắt mép video là bình thường); chỉ giao diện mới cần lề an toàn.
+                    BiiPodPlayerScreen(
+                        video = current.video,
+                        playlistQueue = current.queue,
+                        onExit = { screen = previousScreen },
+                        onPick = { next, q -> screen = Screen.Play(next, q) },
+                        onOpenChannel = { id, name -> openChannel(id, name) },
+                    )
+                } else TvSafeArea(settings.overscanPercent) {
                 if (fullBleed) {
                     when (current) {
-                        is Screen.Play -> BiiPodPlayerScreen(
-                            video = current.video,
-                            playlistQueue = current.queue,
-                            onExit = { screen = previousScreen },
-                            onPick = { next, q -> screen = Screen.Play(next, q) },
-                        )
-
                         Screen.Update -> UpdateScreen(
                             onClose = { screen = previousScreen },
                         )
@@ -103,6 +143,7 @@ class MainActivity : ComponentActivity() {
                             items = NAV_ITEMS,
                             selected = when (current) {
                                 Screen.Search -> "search"
+                                Screen.Channels, is Screen.Channel -> "channels"
                                 Screen.Library -> "library"
                                 Screen.Account -> "account"
                                 Screen.Settings -> "settings"
@@ -112,6 +153,7 @@ class MainActivity : ComponentActivity() {
                             onSelect = { key ->
                                 when (key) {
                                     "search" -> screen = Screen.Search
+                                    "channels" -> screen = Screen.Channels
                                     "library" -> screen = Screen.Library
                                     "account" -> screen = Screen.Account
                                     "update" -> openUpdate()
@@ -141,6 +183,17 @@ class MainActivity : ComponentActivity() {
                                     onOpenAccount = { screen = Screen.Account },
                                 )
 
+                                Screen.Channels -> SubscriptionsScreen(
+                                    onOpenChannel = { id, name -> openChannel(id, name) },
+                                    onPick = { v, q -> openVideo(v, q) },
+                                )
+
+                                is Screen.Channel -> ChannelScreen(
+                                    channelId = current.id,
+                                    initialName = current.name,
+                                    onPick = { v, q -> openVideo(v, q) },
+                                )
+
                                 Screen.Account -> AccountScreen(
                                     settings = settings,
                                 )
@@ -157,9 +210,14 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                }
 
                 BackHandler(enabled = current != Screen.Home && current !is Screen.Play && current != Screen.Update) {
-                    screen = if (current == Screen.ServerSetup) Screen.Settings else Screen.Home
+                    screen = when (current) {
+                        Screen.ServerSetup -> Screen.Settings
+                        is Screen.Channel -> current.back
+                        else -> Screen.Home
+                    }
                 }
             }
         }

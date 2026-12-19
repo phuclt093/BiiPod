@@ -2,6 +2,8 @@ package com.biipod.tv.ui.components
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
@@ -47,8 +49,11 @@ fun NavRail(
             .onFocusChanged { expanded = it.hasFocus }
             .animateContentSize()
             .width(if (expanded) 216.dp else 72.dp)
-            .padding(vertical = 22.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            // Cuộn được: 7 mục + logo ≈ 456dp, sát chiều cao 540dp của TV khi bật lề an toàn 5–8%.
+            // Focus D-pad tự cuộn mục đang chọn vào khung nhìn.
+            .verticalScroll(rememberScrollState())
+            .padding(vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         // Logo BiiPod thu gọn / bung đủ
         Row(

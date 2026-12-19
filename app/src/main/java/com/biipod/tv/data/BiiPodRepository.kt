@@ -1,6 +1,11 @@
 package com.biipod.tv.data
 
 import android.content.Context
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -45,6 +50,35 @@ object BiiPodRepository {
 
     suspend fun currentSettings(ctx: Context): AppSettingsSnapshot =
         BiiPodSettings.observe(ctx).first()
+
+    /** Trang kênh: server ViTube nếu đang dùng (lỗi thì về NewPipe trực tiếp), mặc định NewPipe. */
+    suspend fun channel(ctx: Context, channelId: String, tab: ChannelTab = ChannelTab.VIDEOS): ChannelPage {
+        if (channelId.isBlank()) return ChannelPage(error = "Video này không có thông tin kênh.")
+        val cfg = currentSettings(ctx)
+        if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+            val viaServer = runCatching { serverApi(cfg.serverUrl).channel(channelId, tab.key) }.getOrNull()
+            if (viaServer != null && viaServer.error == null && viaServer.name.isNotBlank()) return viaServer
+        }
+        return direct.channel(channelId, tab)
+    }
+
+    /**
+     * Video mới từ các kênh đã đăng ký (giống trang Kênh đăng ký của web): tối đa 20 kênh, 4 video/kênh,
+     * xen kẽ theo vòng để một kênh không chiếm hết. Giới hạn 3 yêu cầu song song cho TV Box yếu.
+     */
+    suspend fun subscriptionFeed(ctx: Context, subs: List<SubChannel>): List<VideoItem> = coroutineScope {
+        val gate = Semaphore(3)
+        val perChannel = subs.take(20).map { c ->
+            async { gate.withPermit { runCatching { channel(ctx, c.id).videos.take(4) }.getOrDefault(emptyList()) } }
+        }.awaitAll()
+        val out = mutableListOf<VideoItem>()
+        val seen = HashSet<String>()
+        for (round in 0 until 4) for (list in perChannel) {
+            val v = list.getOrNull(round) ?: continue
+            if (seen.add(v.id)) out += v
+        }
+        out
+    }
 
     suspend fun feed(ctx: Context, topic: Topic, forceRefresh: Boolean = false): FeedResponse {
         val cfg = currentSettings(ctx)

@@ -21,6 +21,8 @@ import com.biipod.tv.BuildConfig
 import com.biipod.tv.data.AppSettingsSnapshot
 import com.biipod.tv.data.BiiPodRepository
 import com.biipod.tv.data.BiiPodSettings
+import com.biipod.tv.data.DEFAULT_OVERSCAN
+import com.biipod.tv.data.OVERSCAN_OPTIONS
 import com.biipod.tv.data.SourceMode
 import com.biipod.tv.ui.components.AccountBadge
 import com.biipod.tv.ui.theme.Accent
@@ -88,7 +90,35 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Chất lượng tối đa
+        // 2. Căn khung hình (overscan)
+        item {
+            SettingCard(
+                title = "Căn khung hình TV (chống mất viền)",
+                desc = "Nhiều TV / máy chiếu cắt bớt mép màn hình nên menu trái và nút góc phải bị khuất. Tăng lề tới khi thấy đủ cả 4 cạnh; TV hiển thị đủ thì chọn 0%.",
+            ) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(OVERSCAN_OPTIONS) { pct ->
+                        OptionBtn(
+                            label = when (pct) {
+                                0 -> "Tắt (0%)"
+                                DEFAULT_OVERSCAN -> "$pct% (chuẩn TV)"
+                                8 -> "$pct% (máy chiếu)"
+                                else -> "$pct%"
+                            },
+                            active = settings.overscanPercent == pct,
+                            onClick = {
+                                scope.launch {
+                                    BiiPodSettings.setOverscanPercent(ctx, pct)
+                                    notice = "Đã đặt lề an toàn $pct% mỗi cạnh."
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Chất lượng tối đa
         item {
             SettingCard(
                 title = "Chất lượng video tối đa",

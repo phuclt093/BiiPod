@@ -10,6 +10,9 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
+import org.schabi.newpipe.extractor.channel.ChannelInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabInfo
+import org.schabi.newpipe.extractor.channel.tabs.ChannelTabs
 import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
@@ -37,6 +40,7 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
 
     private val streamCache = LruCache<String, CacheEntry<StreamsResponse>>(36)
     private val feedCache = LruCache<String, CacheEntry<List<VideoItem>>>(24)
+    private val channelCache = LruCache<String, CacheEntry<ChannelPage>>(32)
     private val json = Json { ignoreUnknownKeys = true }
 
     @Volatile
@@ -59,6 +63,7 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
     fun clearCache() {
         streamCache.evictAll()
         feedCache.evictAll()
+        channelCache.evictAll()
     }
 
     suspend fun feed(topic: Topic, forceRefresh: Boolean = false): FeedResponse =
@@ -196,6 +201,11 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
                         codecs = a.codec.orEmpty(),
                         bitrate = if (a.bitrate > 0) a.bitrate else a.averageBitrate * 1000,
                         label = "${a.averageBitrate}kbps",
+                        // Video lồng tiếng tự động có nhiều track cùng bitrate: giữ thông tin để chọn track gốc.
+                        audioTrackType = runCatching { a.audioTrackType?.name }.getOrNull(),
+                        audioLang = runCatching { a.audioLocale?.toLanguageTag() }.getOrNull()
+                            ?: runCatching { a.audioTrackId?.substringBefore('.') }.getOrNull()?.takeIf { it.isNotBlank() },
+                        audioTrackName = runCatching { a.audioTrackName }.getOrNull(),
                     )
                 }
 
@@ -240,6 +250,8 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
                 audio = audioFormats,
                 muxed = muxedFormats,
                 related = related,
+                uploaderId = channelIdFromUrl(info.uploaderUrl),
+                uploaderAvatar = info.uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty(),
             )
 
             // Không cache video trực tiếp vì URL HLS hết hạn nhanh
@@ -273,9 +285,66 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
             isLive = live,
             author = Author(
                 name = item.uploaderName.orEmpty(),
+                id = channelIdFromUrl(item.uploaderUrl),
                 avatar = item.uploaderAvatars.lastOrNull()?.url.orEmpty(),
             ),
         )
+    }
+
+    /**
+     * Trang kênh: thông tin + một tab (Video / Trực tiếp / Shorts). Đã chạy thử trên POPS Anime với
+     * NewPipe v0.27.1: tab videos 30 mục/trang, livestreams có sẵn. Cache 10 phút mỗi (kênh, tab).
+     */
+    suspend fun channel(channelId: String, tab: ChannelTab = ChannelTab.VIDEOS): ChannelPage = withContext(Dispatchers.IO) {
+        ensureInit()
+        val key = "$channelId|${tab.key}"
+        val now = System.currentTimeMillis()
+        channelCache.get(key)?.takeIf { it.expiresAtMs > now }?.let { return@withContext it.value }
+        try {
+            val url = when {
+                channelId.startsWith("@") -> "https://www.youtube.com/$channelId"
+                channelId.startsWith("http", ignoreCase = true) -> channelId
+                else -> "https://www.youtube.com/channel/$channelId"
+            }
+            val info = ChannelInfo.getInfo(ServiceList.YouTube, url)
+            val filter = when (tab) {
+                ChannelTab.VIDEOS -> ChannelTabs.VIDEOS
+                ChannelTab.LIVE -> ChannelTabs.LIVESTREAMS
+                ChannelTab.SHORTS -> ChannelTabs.SHORTS
+            }
+            val tabHandler = info.tabs.firstOrNull { it.contentFilters.contains(filter) }
+            var tabError: String? = null
+            val videos = if (tabHandler == null) {
+                tabError = "Kênh này không có mục ${tab.label}."
+                emptyList()
+            } else runCatching {
+                ChannelTabInfo.getInfo(ServiceList.YouTube, tabHandler).relatedItems
+                    .filterIsInstance<StreamInfoItem>()
+                    .mapNotNull(::mapStreamItem)
+                    .map { v ->
+                        // Item trong tab kênh thường thiếu tên/ID người đăng: điền từ kênh.
+                        if (v.author.id.isBlank() || v.author.name.isBlank()) v.copy(author = v.author.copy(
+                            id = v.author.id.ifBlank { info.id.orEmpty() },
+                            name = v.author.name.ifBlank { info.name.orEmpty() },
+                        )) else v
+                    }
+                    .distinctBy { it.id }
+            }.getOrElse { e -> tabError = "Không tải được mục ${tab.label}: ${e.message}"; emptyList() }
+            val page = ChannelPage(
+                id = info.id.orEmpty().ifBlank { channelId },
+                name = info.name.orEmpty(),
+                avatar = info.avatars.maxByOrNull { it.width }?.url.orEmpty(),
+                banner = info.banners.maxByOrNull { it.width }?.url.orEmpty(),
+                subsText = formatSubscribers(info.subscriberCount),
+                description = info.description.orEmpty(),
+                videos = videos,
+                error = tabError?.takeIf { videos.isEmpty() },
+            )
+            channelCache.put(key, CacheEntry(page, now + 10 * 60_000L))
+            page
+        } catch (e: Throwable) {
+            ChannelPage(id = channelId, error = "Không mở được kênh (${e.javaClass.simpleName}): ${e.message ?: "lỗi mạng"}")
+        }
     }
 
     private fun parseHeight(resolution: String?): Int? {

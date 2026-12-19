@@ -76,6 +76,13 @@ data class StreamFormat(
     val height: Int? = null,
     val fps: Int? = null,
     val label: String = "",
+    /** Chỉ luồng âm thanh: ORIGINAL | DUBBED | DESCRIPTIVE | SECONDARY (null = video chỉ có 1 track). */
+    val audioTrackType: String? = null,
+    /** Mã ngôn ngữ track, ví dụ "vi", "en-US". */
+    val audioLang: String? = null,
+    val audioTrackName: String? = null,
+    /** Server ViTube đánh dấu track gốc (keepOriginalAudio). */
+    val audioOriginal: Boolean? = null,
 ) {
     val isH264: Boolean
         get() = codecs.startsWith("avc", ignoreCase = true) ||
@@ -104,6 +111,9 @@ data class StreamsResponse(
     val muxed: List<StreamFormat> = emptyList(),
     val related: List<VideoItem> = emptyList(),
     val error: String? = null,
+    /** ID kênh YouTube (UC…) của người đăng để mở trang kênh / đăng ký. */
+    val uploaderId: String = "",
+    val uploaderAvatar: String = "",
 ) {
     fun availableHeights(forceH264: Boolean): List<Int> {
         val pool = if (forceH264) {
@@ -132,9 +142,10 @@ data class StreamsResponse(
 
     fun pickAudio(forceH264: Boolean): StreamFormat? {
         if (audio.isEmpty()) return null
+        val tracks = preferredAudioTrack(audio)
         val pool = if (forceH264) {
-            audio.filter { it.isAac }.ifEmpty { audio }
-        } else audio
+            tracks.filter { it.isAac }.ifEmpty { tracks }
+        } else tracks
         val targetBps = 128_000
         return pool.minByOrNull { kotlin.math.abs(it.bitrate - targetBps) } ?: pool.firstOrNull()
     }
@@ -143,6 +154,75 @@ data class StreamsResponse(
         if (muxed.isEmpty()) return null
         val underCap = muxed.filter { (it.height ?: 0) in 1..maxHeight }
         return (underCap.ifEmpty { muxed }).maxByOrNull { it.height ?: 0 }
+    }
+}
+
+/**
+ * Video có nhiều track âm thanh (YouTube lồng tiếng tự động: bản gốc tiếng Việt + bản tiếng Anh…).
+ * Trước đây chỉ chọn theo bitrate nên hay lấy nhầm bản lồng tiếng tiếng Anh (vd. Conan của POPS).
+ * Thứ tự ưu tiên giống keepOriginalAudio của vitube-web: track gốc → tiếng Việt → bỏ lồng tiếng/mô tả.
+ */
+fun preferredAudioTrack(list: List<StreamFormat>): List<StreamFormat> {
+    val tracked = list.filter { it.audioTrackType != null || it.audioLang != null || it.audioOriginal != null }
+    if (tracked.isEmpty()) return list
+    val untracked = list - tracked.toSet()
+    val original = tracked.filter { it.audioOriginal == true || it.audioTrackType.equals("ORIGINAL", ignoreCase = true) }
+    if (original.isNotEmpty()) return original + untracked
+    val vietnamese = tracked.filter { it.audioLang?.lowercase()?.startsWith("vi") == true }
+    if (vietnamese.isNotEmpty()) return vietnamese + untracked
+    val notDubbed = list.filter {
+        it.audioOriginal != false &&
+            !it.audioTrackType.equals("DUBBED", ignoreCase = true) &&
+            !it.audioTrackType.equals("DESCRIPTIVE", ignoreCase = true)
+    }
+    return notDubbed.ifEmpty { list }
+}
+
+/** Kênh đã đăng ký (lưu trên TV, giống vitube.subs của web). */
+@Serializable
+data class SubChannel(
+    val id: String = "",
+    val name: String = "",
+    val avatar: String = "",
+    val subsText: String = "",
+    val addedAt: Long = 0L,
+)
+
+enum class ChannelTab(val key: String, val label: String) {
+    VIDEOS("videos", "Video"),
+    LIVE("live", "Trực tiếp"),
+    SHORTS("shorts", "Shorts"),
+}
+
+/** Trang kênh — cùng dạng JSON với /api/channel/[id] của vitube-web. */
+@Serializable
+data class ChannelPage(
+    val id: String = "",
+    val name: String = "",
+    val avatar: String = "",
+    val banner: String = "",
+    val subsText: String = "",
+    val description: String = "",
+    val handle: String = "",
+    val verified: Boolean = false,
+    val videos: List<VideoItem> = emptyList(),
+    val error: String? = null,
+)
+
+/** "https://www.youtube.com/channel/UCxxxx" → "UCxxxx"; "/@handle" giữ nguyên "@handle". */
+fun channelIdFromUrl(url: String?): String {
+    if (url.isNullOrBlank()) return ""
+    Regex("/channel/(UC[A-Za-z0-9_-]{10,})").find(url)?.let { return it.groupValues[1] }
+    Regex("/(@[^/?#]+)").find(url)?.let { return it.groupValues[1] }
+    return ""
+}
+
+fun formatSubscribers(count: Long): String {
+    if (count <= 0L) return ""
+    return when {
+        count >= 1_000_000L -> String.format("%.2f Tr người đăng ký", count / 1_000_000.0).replace(".00 ", " ")
+        count >= 1_000L -> String.format("%.0f N người đăng ký", count / 1_000.0)
+        else -> "$count người đăng ký"
     }
 }
 

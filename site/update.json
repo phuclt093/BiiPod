@@ -1,6 +1,6 @@
 {
-  "version": "1.1.2",
-  "versionCode": 9,
+  "version": "1.1.3",
+  "versionCode": 10,
   "apkUrl": "https://biipod.pages.dev/BiiPod-TV-latest.apk",
-  "notes": "BiiPod TV v1.1.2: Sua loi ket trong o Tim kiem tren TV Box (remote IR/Bluetooth): mui ten len/xuong/trai/phai va nut Back thoat ra khoi o duoc; ban phim chi mo khi bam OK; nut Tim khong con ket 'Dang tim...' khi loi mang."
+  "notes": "BiiPod TV v1.1.3: Them muc Kenh (trang kenh, Dang ky kenh, video moi tu kenh da dang ky; mo tu bang cai dat khi xem video). Sua video nha dai (POPS Conan...) phat nham tieng Anh long tieng tu dong: nay uu tien track goc tieng Viet. Them le an toan chong mat vien man hinh (Cai dat > Can khung hinh TV, mac dinh 5%)."
 }

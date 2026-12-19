@@ -22,6 +22,7 @@ data class LocalLibraryState(
     val recentSearches: List<String> = emptyList(),
     val activeAccount: AccountProfile = AccountProfile(),
     val savedAccounts: List<AccountProfile> = emptyList(),
+    val subscriptions: List<SubChannel> = emptyList(),
 )
 
 /**
@@ -111,6 +112,27 @@ class LocalLibrary(context: Context) {
             }
         }
         return added
+    }
+
+    // ---- Kênh đăng ký ----
+
+    fun isSubscribed(channelId: String): Boolean =
+        channelId.isNotBlank() && _state.value.subscriptions.any { it.id == channelId }
+
+    /** Bật/tắt đăng ký; trả về true nếu sau thao tác là đang đăng ký. */
+    suspend fun toggleSubscription(channel: SubChannel): Boolean {
+        if (channel.id.isBlank()) return false
+        var subscribed = false
+        update { cur ->
+            if (cur.subscriptions.any { it.id == channel.id }) {
+                subscribed = false
+                cur.copy(subscriptions = cur.subscriptions.filterNot { it.id == channel.id })
+            } else {
+                subscribed = true
+                cur.copy(subscriptions = (cur.subscriptions + channel.copy(addedAt = System.currentTimeMillis())).take(300))
+            }
+        }
+        return subscribed
     }
 
     // ---- Quản lý Danh sách phát (Playlist) ----

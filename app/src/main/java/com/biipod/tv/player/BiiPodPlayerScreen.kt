@@ -40,6 +40,7 @@ import androidx.tv.material3.Text
 import com.biipod.tv.data.BiiPodRepository
 import com.biipod.tv.data.BiiPodSettings
 import com.biipod.tv.data.StreamsResponse
+import com.biipod.tv.data.SubChannel
 import com.biipod.tv.data.VideoItem
 import com.biipod.tv.data.formatMs
 import com.biipod.tv.ui.components.VideoCard
@@ -70,6 +71,7 @@ fun BiiPodPlayerScreen(
     playlistQueue: List<VideoItem> = emptyList(),
     onExit: () -> Unit,
     onPick: (VideoItem, List<VideoItem>) -> Unit,
+    onOpenChannel: (String, String) -> Unit = { _, _ -> },
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -764,6 +766,33 @@ fun BiiPodPlayerScreen(
                                         subPanel = HudSubPanel.NONE
                                         val curPos = exo.currentPosition
                                         streamData?.let { applyMediaSource(it, activeHeight, forceH264, nextAudio, curPos) }
+                                    },
+                                )
+                            }
+                        }
+                        // Kênh của video (chỉ YouTube): mở trang kênh / đăng ký ngay tại chỗ.
+                        val chId = streamData?.uploaderId?.ifBlank { null } ?: video.author.id
+                        val chName = video.author.name.ifBlank { streamData?.uploader.orEmpty() }
+                        if (chId.isNotBlank() && !video.isBilibili) {
+                            item {
+                                CompactPill(
+                                    label = "◉ Xem kênh",
+                                    active = false,
+                                    onClick = { subPanel = HudSubPanel.NONE; onOpenChannel(chId, chName) },
+                                )
+                            }
+                            item {
+                                val subscribed = libState.subscriptions.any { it.id == chId }
+                                CompactPill(
+                                    label = if (subscribed) "✓ Đã đăng ký kênh" else "+ Đăng ký kênh",
+                                    active = subscribed,
+                                    onClick = {
+                                        scope.launch {
+                                            val now = BiiPodRepository.library(ctx).toggleSubscription(
+                                                SubChannel(id = chId, name = chName, avatar = streamData?.uploaderAvatar.orEmpty().ifBlank { video.author.avatar })
+                                            )
+                                            cornerNotice = if (now) "✓ Đã đăng ký $chName" else "Đã bỏ đăng ký $chName"
+                                        }
                                     },
                                 )
                             }

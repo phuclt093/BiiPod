@@ -21,7 +21,12 @@ data class AppSettingsSnapshot(
     val autoPlayNext: Boolean = true,
     val playbackSpeed: Float = 1.0f,
     val audioOnlyDefault: Boolean = false,
+    /** Lề an toàn (% mỗi cạnh) cho TV/máy chiếu bị overscan cắt viền. Chuẩn Android TV: 5%. */
+    val overscanPercent: Int = DEFAULT_OVERSCAN,
 )
+
+const val DEFAULT_OVERSCAN = 5
+val OVERSCAN_OPTIONS = listOf(0, 3, 5, 8)
 
 object BiiPodSettings {
     private val KEY_MODE = stringPreferencesKey("source_mode")
@@ -32,6 +37,7 @@ object BiiPodSettings {
     private val KEY_AUTO_NEXT = booleanPreferencesKey("auto_play_next")
     private val KEY_SPEED = floatPreferencesKey("playback_speed")
     private val KEY_AUDIO_ONLY = booleanPreferencesKey("audio_only_default")
+    private val KEY_OVERSCAN = intPreferencesKey("overscan_percent")
 
     fun observe(ctx: Context): Flow<AppSettingsSnapshot> =
         ctx.applicationContext.biipodPrefs.data.map { p ->
@@ -45,8 +51,13 @@ object BiiPodSettings {
                 autoPlayNext = p[KEY_AUTO_NEXT] ?: true,
                 playbackSpeed = p[KEY_SPEED] ?: 1.0f,
                 audioOnlyDefault = p[KEY_AUDIO_ONLY] ?: false,
+                overscanPercent = (p[KEY_OVERSCAN] ?: DEFAULT_OVERSCAN).coerceIn(0, 10),
             )
         }
+
+    suspend fun setOverscanPercent(ctx: Context, percent: Int) {
+        ctx.applicationContext.biipodPrefs.edit { it[KEY_OVERSCAN] = percent.coerceIn(0, 10) }
+    }
 
     suspend fun setMode(ctx: Context, mode: SourceMode) {
         ctx.applicationContext.biipodPrefs.edit { it[KEY_MODE] = mode.key }

@@ -72,6 +72,10 @@ class ServerApiClient(baseUrl: String) {
     suspend fun search(query: String): SearchResponse =
         client.get("$base/api/search") { parameter("q", query) }.body()
 
+    /** /api/channel/[id] của vitube-web (tab: videos | live | shorts). */
+    suspend fun channel(channelId: String, tab: String): ChannelPage =
+        client.get("$base/api/channel/$channelId") { parameter("tab", tab) }.body()
+
     suspend fun suggest(query: String): List<String> = runCatching {
         val raw = client.get("$base/api/suggest") { parameter("q", query) }.bodyAsText()
         val el = jsonConfig.parseToJsonElement(raw)
