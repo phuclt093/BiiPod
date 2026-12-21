@@ -90,6 +90,11 @@
   let currentCat = 'all';
   let currentNav = 'home';
   let lastSearchQuery = '';
+  let feedRequest;
+  function cancelFeed() {
+    feedRequest?.abort();
+    feedRequest = null;
+  }
   let isSearchMode = false;
   let shownTrendingIds = [];
   let searchFilters = { upload: '', type: '', duration: '', sort: '' };
@@ -717,6 +722,7 @@
   }
 
   async function openChannel(channelId, nameHint, tab = 'all') {
+    cancelFeed();
     hideSearchFilters();
     if (subsStrip) subsStrip.classList.remove('open');
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
@@ -1247,6 +1253,7 @@
   });
 
   async function openVideo(videoObj, opts) {
+    cancelFeed();
     const id = typeof videoObj === 'string' ? videoObj : videoObj.id;
     if (!id) return;
 
@@ -1431,6 +1438,7 @@
   }
 
   async function loadTrending(cat, opts = {}) {
+    cancelFeed();
     const append = Boolean(opts && opts.append);
     const excludeCurrent = Boolean((opts && opts.forceFresh) || append);
     currentCat = cat || 'all';
@@ -1485,6 +1493,8 @@
       videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang chọn lọc video đề xuất mới…</div>';
     }
 
+    const request = new AbortController();
+    feedRequest = request;
     try {
       const lib = loadLib();
       const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -1515,9 +1525,12 @@
       if (uniqueExclude.length) qs.set('exclude', uniqueExclude.join(','));
 
       const r = await fetch(`/api/trending?${qs.toString()}`, {
+        signal: request.signal,
         headers: currentCat === 'bilibili' ? getBiliFetchHeaders() : {}
       });
+      if (!r.ok) throw new Error(String(r.status));
       const d = await r.json();
+      if (request.signal.aborted) return;
       const items = (d && d.items) || [];
 
       if (!append) {
@@ -1553,6 +1566,7 @@
         videoGrid.appendChild(moreRow);
       }
     } catch (_) {
+      if (request.signal.aborted) return;
       if (!append) renderGrid([], 'Không kết nối được máy chủ BiiPod Edge.');
       else showToast('Không tải thêm được đề xuất lúc này.');
     }
@@ -1561,6 +1575,7 @@
   async function runSearch(query, keepFilters = false) {
     const q = (query || '').trim();
     if (!q) return;
+    cancelFeed();
     searchDrop.classList.remove('open');
 
     const directBili = extractBiliId(q);
@@ -1604,6 +1619,8 @@
       ? 'Đang tìm trên nguồn Bilibili.tv (Anime & Video tiếng Việt) · Chuyển về YouTube ngay ở ô tìm kiếm'
       : (activeCnt > 0 ? `Đang áp dụng ${activeCnt} bộ lọc YouTube` : 'Dùng thanh bộ lọc bên dưới giống YouTube (Mới nhất, Hôm nay, Trực tiếp, Kênh…)');
     videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tìm kiếm…</div>';
+    const request = new AbortController();
+    feedRequest = request;
     try {
       const qs = new URLSearchParams({ q, provider: prov });
       if (prov === 'youtube') {
@@ -1614,20 +1631,25 @@
       }
 
       const r = await fetch(`/api/search?${qs.toString()}`, {
+        signal: request.signal,
         headers: prov === 'bilibili' ? getBiliFetchHeaders() : {}
       });
+      if (!r.ok) throw new Error(String(r.status));
       const d = await r.json();
+      if (request.signal.aborted) return;
       if (d && d.directVideoId) {
         openVideo(d.directVideoId, { keepQueue: false });
         return;
       }
       renderGrid((d && d.items) || [], `Không tìm thấy kết quả nào cho “${escapeHtml(q)}” với bộ lọc hiện tại.`);
     } catch (_) {
+      if (request.signal.aborted) return;
       renderGrid([], 'Lỗi tìm kiếm — vui lòng thử lại sau giây lát.');
     }
   }
 
   function showLibrary(nav) {
+    cancelFeed();
     currentNav = nav;
     activePlaylistViewId = null;
     hideSearchFilters();
@@ -2341,4 +2363,22 @@
   } else {
     loadTrending('all');
   }
+})();
+
+// Mật độ hiển thị chỉ áp dụng cho lưới video.
+(() => {
+  const button = document.getElementById('compactFeed');
+  const grid = document.getElementById('videoGrid');
+  if (!button || !grid) return;
+  function apply(compact) {
+    grid.classList.toggle('compact-feed', compact);
+    button.setAttribute('aria-pressed', String(compact));
+    button.textContent = compact ? '▣ Phóng to' : '▦ Gọn hơn';
+  }
+  try { apply(localStorage.getItem('biipod.compact') === '1'); } catch {}
+  button.onclick = () => {
+    const compact = !grid.classList.contains('compact-feed');
+    apply(compact);
+    try { localStorage.setItem('biipod.compact', compact ? '1' : '0'); } catch {}
+  };
 })();
