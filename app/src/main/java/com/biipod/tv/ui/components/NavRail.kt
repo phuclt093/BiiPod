@@ -1,5 +1,7 @@
 package com.biipod.tv.ui.components
 
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.focusGroup
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -44,11 +46,15 @@ fun NavRail(
 
     Column(
         modifier
+            .width(72.dp)
+            .zIndex(1f)
+            .wrapContentWidth(Alignment.Start, unbounded = true)
             .fillMaxHeight()
-            .background(RailBg)
-            .onFocusChanged { expanded = it.hasFocus }
             .animateContentSize()
-            .width(if (expanded) 216.dp else 72.dp)
+            .onFocusChanged { expanded = it.hasFocus }
+            .width(if (expanded) 196.dp else 72.dp)
+            .background(RailBg)
+            .focusGroup()
             // Cuộn được: 7 mục + logo ≈ 456dp, sát chiều cao 540dp của TV khi bật lề an toàn 5–8%.
             // Focus D-pad tự cuộn mục đang chọn vào khung nhìn.
             .verticalScroll(rememberScrollState())
@@ -111,7 +117,7 @@ private fun RailButton(
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (active) SurfaceElevated else Color.Transparent,
-            focusedContainerColor = Accent,
+            focusedContainerColor = Color.White,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -124,14 +130,16 @@ private fun RailButton(
         ) {
             Text(
                 item.glyph,
+                modifier = Modifier.width(28.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 fontSize = 18.sp,
-                color = if (active || focused) Color.White else TextSub,
+                color = if (focused) RailBg else if (active) Accent else TextSub,
             )
             if (expanded) {
                 Text(
                     item.label,
-                    fontSize = 15.sp,
-                    color = if (active || focused) Color.White else TextMain,
+                    fontSize = 16.sp,
+                    color = if (focused) RailBg else if (active) Accent else TextMain,
                     fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier.padding(start = 14.dp),
                 )

@@ -39,6 +39,7 @@ import com.biipod.tv.ui.theme.TextSub
 fun AccountBadge(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val ctx = LocalContext.current
     val libState by BiiPodRepository.library(ctx).state.collectAsState()
@@ -104,7 +105,7 @@ fun AccountBadge(
         ),
     ) {
         Row(
-            Modifier.padding(start = 6.dp, end = 12.dp, top = 5.dp, bottom = 5.dp),
+            Modifier.padding(start = 6.dp, end = if (compact) 6.dp else 12.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -135,7 +136,7 @@ fun AccountBadge(
                 }
             }
 
-            Column(Modifier.widthIn(max = 128.dp)) {
+            if (!compact) Column(Modifier.widthIn(max = 128.dp)) {
                 Text(
                     text = displayName,
                     color = if (isSignedIn) TextMain else TextSub,

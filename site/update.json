@@ -1,6 +1,6 @@
 {
-  "version": "1.1.4",
-  "versionCode": 11,
+  "version": "1.1.5",
+  "versionCode": 12,
   "apkUrl": "https://biipod.pages.dev/BiiPod-TV-latest.apk",
-  "notes": "BiiPod TV v1.1.4: Tim kiem co bo loc Video / Kenh giong YouTube (kenh lien quan hien o dau ket qua, bam vao de mo trang kenh); quay lai tu kenh van giu ket qua tim. Thumbnail video hien thanh tien trinh da xem (vach do) o moi noi: Trang chu, Tim kiem, Kenh."
+  "notes": "BiiPod TV v1.1.5 - Toi uu trang chu cho TV, menu trai mo rong, chu de doc hon va the video tu can theo man hinh."
 }

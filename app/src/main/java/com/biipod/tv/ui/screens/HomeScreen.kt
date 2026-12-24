@@ -1,6 +1,7 @@
 package com.biipod.tv.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -61,7 +62,7 @@ fun HomeScreen(
     var loadingMore by remember { mutableStateOf(false) }
     var refreshNonce by remember { mutableIntStateOf(0) }
 
-    val listState = rememberLazyListState()
+    val listState = key(selectedTopicKey) { rememberLazyListState() }
     val firstFocus = remember { FocusRequester() }
     val batchSize = 3
 
@@ -129,13 +130,13 @@ fun HomeScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Bg)
+            .background(Brush.verticalGradient(listOf(Color(0xFF202638), Bg, Bg)))
     ) {
         // 1 hàng duy nhất ở trên: Logo + 6 bộ lọc tinh gọn + nút ↻ nhỏ gọn
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(start = 40.dp, end = 48.dp, top = 22.dp, bottom = 10.dp),
+                .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -143,6 +144,7 @@ fun HomeScreen(
 
             LazyRow(
                 Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -169,11 +171,11 @@ fun HomeScreen(
                     containerColor = Surface,
                     contentColor = TextSub,
                     focusedContainerColor = Accent,
-                    focusedContentColor = Color.White,
+                    focusedContentColor = Bg,
                 ),
             ) { Text("↻", fontSize = 15.sp, fontWeight = FontWeight.Bold) }
 
-            AccountBadge(onClick = onOpenAccount)
+            AccountBadge(onClick = onOpenAccount, compact = true)
         }
 
         when {
@@ -201,7 +203,7 @@ fun HomeScreen(
             else -> LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(top = 8.dp, bottom = 44.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 if (selectedTopicKey == "all" && libState.history.isNotEmpty()) {
                     item(key = "continue_watching") {
@@ -238,20 +240,25 @@ private fun VideoShelf(
     videos: List<VideoItem>,
     onPick: (VideoItem) -> Unit,
 ) {
-    Column {
-        Text(
-            text = title,
-            color = TextMain,
-            fontSize = 19.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(start = 40.dp, bottom = 6.dp),
-        )
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 40.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            items(videos, key = { "${title}_${it.id}" }) { v ->
-                VideoCard(item = v, onClick = { onPick(v) })
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val available = maxWidth.value - 40f
+        val count = ((available + 10) / 244).toInt().coerceIn(1, 6)
+        val cardWidth = ((available - 10 * (count - 1)) / count).toInt().coerceIn(160, 320)
+        Column {
+            Text(
+                text = title,
+                color = TextMain,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 24.dp, bottom = 2.dp),
+            )
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(videos, key = { "${title}_${it.id}" }) { v ->
+                    VideoCard(item = v, width = cardWidth, onClick = { onPick(v) })
+                }
             }
         }
     }
@@ -269,11 +276,11 @@ private fun FilterTab(
         modifier = modifier,
         colors = ButtonDefaults.colors(
             containerColor = if (selected) Accent else Surface,
-            contentColor = if (selected) Color.White else TextMain,
+            contentColor = if (selected) Bg else TextMain,
             focusedContainerColor = Color.White,
             focusedContentColor = Color.Black,
         ),
     ) {
-        Text(label, fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        Text(label, maxLines = 1, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }

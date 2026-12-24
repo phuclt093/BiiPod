@@ -64,7 +64,7 @@ fun VideoCard(
     ) {
         val surfaceMod = Modifier
             .fillMaxWidth()
-            .height((width * 9 / 16).dp)
+            .aspectRatio(16f / 9f)
             .let { if (focusRequester != null) it.focusRequester(focusRequester) else it }
 
         Surface(
@@ -102,7 +102,7 @@ fun VideoCard(
                     Text(
                         text = badge,
                         color = Color.White,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
@@ -126,7 +126,7 @@ fun VideoCard(
                         Box(
                             Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(progress)
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
                                 .background(LiveRed)
                         )
                     }
@@ -139,18 +139,18 @@ fun VideoCard(
         Text(
             text = item.title,
             color = if (focused) Color.White else TextMain,
-            fontSize = 14.sp,
+            fontSize = 15.sp,
             fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            lineHeight = 18.sp,
+            lineHeight = 19.sp,
         )
         val meta = listOf(item.author.name, item.viewsText).filter { it.isNotBlank() }.joinToString(" · ")
         if (meta.isNotBlank()) {
             Text(
                 text = meta,
                 color = TextSub,
-                fontSize = 12.sp,
+                fontSize = 13.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),
