@@ -92,6 +92,8 @@ fun BiiPodPlayerScreen(
     var audioOnly by remember(video.id) { mutableStateOf(false) }
     var retryNonce by remember(video.id) { mutableIntStateOf(0) }
 
+    var zoom by remember(video.id) { mutableStateOf(false) }
+    var lastSeekAt by remember { mutableLongStateOf(0L) }
     var showControls by remember { mutableStateOf(true) }
     var subPanel by remember { mutableStateOf(HudSubPanel.NONE) }
     var showRelated by remember { mutableStateOf(false) }
@@ -377,6 +379,15 @@ fun BiiPodPlayerScreen(
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 hudTick++
 
+                val repeat = event.nativeKeyEvent.repeatCount
+                fun remoteSeek(direction: Int): Boolean {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    if (repeat > 0 && now - lastSeekAt < 220L) return true
+                    lastSeekAt = now
+                    performSeek(direction * if (repeat >= 12) 30_000L else 10_000L)
+                    return true
+                }
+
                 if (countdown > 0) {
                     val next = upNextList.firstOrNull()
                     countdown = 0
@@ -395,8 +406,8 @@ fun BiiPodPlayerScreen(
                     }
                     Key.MediaPlay -> { exo.play(); showControls = true; return@onPreviewKeyEvent true }
                     Key.MediaPause -> { exo.pause(); showControls = true; return@onPreviewKeyEvent true }
-                    Key.MediaFastForward -> { performSeek(10_000L); return@onPreviewKeyEvent true }
-                    Key.MediaRewind -> { performSeek(-10_000L); return@onPreviewKeyEvent true }
+                    Key.MediaFastForward -> return@onPreviewKeyEvent remoteSeek(1)
+                    Key.MediaRewind -> return@onPreviewKeyEvent remoteSeek(-1)
                     else -> {}
                 }
 
@@ -450,8 +461,8 @@ fun BiiPodPlayerScreen(
                         if (upNextList.isNotEmpty()) showRelated = true else showControls = true
                         true
                     }
-                    Key.DirectionRight -> { performSeek(10_000L); true }
-                    Key.DirectionLeft -> { performSeek(-10_000L); true }
+                    Key.DirectionRight -> remoteSeek(1)
+                    Key.DirectionLeft -> remoteSeek(-1)
                     else -> false
                 }
             }
@@ -465,6 +476,10 @@ fun BiiPodPlayerScreen(
                         useController = false
                         setShutterBackgroundColor(android.graphics.Color.BLACK)
                     }
+                },
+                update = { view ->
+                    view.resizeMode = if (zoom) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
                 }
             )
         } else {
@@ -728,12 +743,19 @@ fun BiiPodPlayerScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        item {
+                            CompactPill(
+                                label = if (zoom) "Phóng đầy" else "Vừa khung",
+                                active = zoom,
+                                modifier = Modifier.focusRequester(subPanelFocus),
+                                onClick = { zoom = !zoom },
+                            )
+                        }
                         if (!isLive) {
-                            itemsIndexed(heights) { idx, h ->
+                            itemsIndexed(heights) { _, h ->
                                 CompactPill(
-                                    label = if (h == 2160) "4K" else "${h}p",
+                                    label = when (h) { 2160 -> "4K"; 1440 -> "1440p"; 1080 -> "1080p FHD"; 720 -> "720p HD"; else -> "${h}p" },
                                     active = h == activeHeight && !audioOnly,
-                                    modifier = if (idx == 0) Modifier.focusRequester(subPanelFocus) else Modifier,
                                     onClick = {
                                         activeHeight = h
                                         audioOnly = false
@@ -801,7 +823,6 @@ fun BiiPodPlayerScreen(
                             CompactPill(
                                 label = "↻ Tải lại",
                                 active = false,
-                                modifier = if (isLive) Modifier.focusRequester(subPanelFocus) else Modifier,
                                 onClick = { subPanel = HudSubPanel.NONE; retryNonce++ },
                             )
                         }
@@ -907,9 +928,10 @@ fun BiiPodPlayerScreen(
                     }
 
                     Text(
-                        "◀ ▶ tua nhanh hiện thanh vị trí · ▲ ẩn",
+                        if (isLive) "TRỰC TIẾP" else "Ẩn bảng rồi giữ ◀ ▶ để tua nhanh",
                         color = TextSub,
                         fontSize = 11.sp,
+                        maxLines = 1,
                     )
                 }
             }

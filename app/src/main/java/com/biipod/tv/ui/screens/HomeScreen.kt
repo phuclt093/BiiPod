@@ -3,6 +3,7 @@ package com.biipod.tv.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -62,6 +63,16 @@ fun HomeScreen(
     var loadingMore by remember { mutableStateOf(false) }
     var refreshNonce by remember { mutableIntStateOf(0) }
 
+    val unfinished = remember(libState.history) {
+        libState.history.filter { !it.isLive && it.watchProgress > 0f && it.watchProgress < 0.95f }
+            .distinctBy { it.id }.take(12)
+    }
+    val recommendations = remember(rows, libState.history, selectedTopicKey) {
+        if (selectedTopicKey != "all") rows else {
+            val watched = libState.history.filter { it.watchProgress >= 0.95f }.mapTo(hashSetOf()) { it.id }
+            rows.map { (label, videos) -> label to videos.sortedBy { it.id in watched } }
+        }
+    }
     val listState = key(selectedTopicKey) { rememberLazyListState() }
     val firstFocus = remember { FocusRequester() }
     val batchSize = 3
@@ -81,7 +92,7 @@ fun HomeScreen(
             }.awaitAll()
         }
 
-        val nonEmpty = result.filter { it.second.isNotEmpty() }
+        val nonEmpty = result.map { (label, videos) -> label to videos.distinctBy { it.id } }.filter { it.second.isNotEmpty() }
         rows = rows + nonEmpty
         loadedCount += slice.size
         loadingMore = false
@@ -108,7 +119,7 @@ fun HomeScreen(
         } else {
             val topic = HOME_FILTER_TOPICS.firstOrNull { it.key == selectedTopicKey } ?: HOME_FILTER_TOPICS.first()
             val resp = BiiPodRepository.feed(ctx, topic, forceRefresh = refreshNonce > 0)
-            rows = if (resp.videos.isNotEmpty()) listOf(topic.label to resp.videos) else emptyList()
+            rows = if (resp.videos.isNotEmpty()) listOf(topic.label to resp.videos.distinctBy { it.id }) else emptyList()
             error = if (resp.videos.isEmpty()) (resp.error ?: "Chưa có video cho mục ${topic.label}") else null
             loading = false
         }
@@ -130,13 +141,13 @@ fun HomeScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF202638), Bg, Bg)))
+            .background(Brush.verticalGradient(listOf(Color(0xFF222B40), Bg, Bg)))
     ) {
         // 1 hàng duy nhất ở trên: Logo + 6 bộ lọc tinh gọn + nút ↻ nhỏ gọn
         Row(
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp, vertical = 12.dp),
+                .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -205,17 +216,17 @@ fun HomeScreen(
                 contentPadding = PaddingValues(top = 8.dp, bottom = 44.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (selectedTopicKey == "all" && libState.history.isNotEmpty()) {
+                if (selectedTopicKey == "all" && unfinished.isNotEmpty()) {
                     item(key = "continue_watching") {
                         VideoShelf(
                             title = "Tiếp tục xem",
-                            videos = libState.history.take(12),
+                            videos = unfinished,
                             onPick = onPick,
                         )
                     }
                 }
 
-                items(rows, key = { it.first }) { (label, videos) ->
+                items(recommendations, key = { it.first }) { (label, videos) ->
                     VideoShelf(title = label, videos = videos, onPick = onPick)
                 }
 
@@ -241,22 +252,27 @@ private fun VideoShelf(
     onPick: (VideoItem) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        // Ch?a m?t ph?n ?nh ti?p theo ?? g?i ? cu?n ngang b?ng remote.
+        // Chừa một phần ảnh kế tiếp để gợi ý cuộn ngang.
         val available = maxWidth.value - 16f
-        val count = (available / 188f).toInt().coerceIn(3, 8)
+        val count = (available / 175f).toInt().coerceIn(3, 8)
         val scrollable = videos.size > count
         val preview = if (scrollable) available * 0.06f else 16f
         val gaps = if (scrollable) count else count - 1
         val cardWidth = ((available - preview - gaps * 8f) / count).toInt().coerceIn(128, 300)
         Column {
-            Text(
-                text = title,
-                color = TextMain,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 20.dp, bottom = 2.dp),
-            )
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = title,
+                    color = TextMain,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(if (scrollable) "${videos.size} video  ›" else "${videos.size} video",
+                    color = TextSub, fontSize = 12.sp)
+            }
             LazyRow(
+                modifier = Modifier.focusGroup(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {

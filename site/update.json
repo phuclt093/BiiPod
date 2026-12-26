@@ -1,6 +1,6 @@
 {
-  "version": "1.1.5",
-  "versionCode": 12,
-  "apkUrl": "https://biipod.pages.dev/BiiPod-TV-latest.apk",
-  "notes": "BiiPod TV v1.1.5 - Toi uu trang chu cho TV, menu trai mo rong, chu de doc hon va the video tu can theo man hinh."
+    "version":  "1.1.6",
+    "versionCode":  13,
+    "apkUrl":  "https://biipod.pages.dev/BiiPod-TV-latest.apk?v=13",
+    "notes":  "BiiPod TV 1.1.6 – Thêm video mỗi hàng, lọc mục Tiếp tục xem, giữ phím để tua nhanh và chọn phóng đầy màn hình."
 }

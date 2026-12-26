@@ -35,7 +35,7 @@ import com.biipod.tv.ui.theme.TextSub
 
 /**
  * Thẻ video chuẩn Android TV:
- * - Dùng trực tiếp ClickableSurfaceDefaults.scale (1.05f) + border (3dp Accent) của tv-material3,
+ * - Dùng trực tiếp ClickableSurfaceDefaults.scale (1.035f) + border (3dp trắng) của tv-material3,
  *   KHÔNG scale chồng 2 lần và KHÔNG bị gập/cắt viền trên LazyRow.
  * - Gắn focusRequester thẳng vào Surface để D-Pad điều hướng chính xác tuyệt đối.
  */
@@ -150,7 +150,7 @@ fun VideoCard(
         if (meta.isNotBlank()) {
             Text(
                 text = meta,
-                color = TextSub,
+                color = if (focused) Color.White else TextSub,
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

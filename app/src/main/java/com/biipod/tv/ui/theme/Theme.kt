@@ -6,15 +6,15 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
 
 // Bảng màu Obsidian + Coral-Ember đồng bộ dòng ứng dụng *Pod (tương phản cao trên màn TV 2–3m)
-val Bg = Color(0xFF0D0E14)
-val RailBg = Color(0xFF13151F)
-val Surface = Color(0xFF1A1D29)
+val Bg = Color(0xFF090B11)
+val RailBg = Color(0xFF10131C)
+val Surface = Color(0xFF1B202D)
 val SurfaceElevated = Color(0xFF242838)
 val BorderSubtle = Color(0xFF2E3347)
 val TextMain = Color(0xFFF5F7FC)
-val TextSub = Color(0xFFB6BFD4)
-val Accent = Color(0xFFFF5A36)
-val AccentSoft = Color(0x33FF5A36)
+val TextSub = Color(0xFFC1C9DB)
+val Accent = Color(0xFFFF704C)
+val AccentSoft = Color(0x33FF704C)
 val LiveRed = Color(0xFFE53935)
 val OkGreen = Color(0xFF22C55E)
 
