@@ -241,20 +241,24 @@ private fun VideoShelf(
     onPick: (VideoItem) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val available = maxWidth.value - 40f
-        val count = ((available + 10) / 244).toInt().coerceIn(1, 6)
-        val cardWidth = ((available - 10 * (count - 1)) / count).toInt().coerceIn(160, 320)
+        // Ch?a m?t ph?n ?nh ti?p theo ?? g?i ? cu?n ngang b?ng remote.
+        val available = maxWidth.value - 16f
+        val count = (available / 188f).toInt().coerceIn(3, 8)
+        val scrollable = videos.size > count
+        val preview = if (scrollable) available * 0.06f else 16f
+        val gaps = if (scrollable) count else count - 1
+        val cardWidth = ((available - preview - gaps * 8f) / count).toInt().coerceIn(128, 300)
         Column {
             Text(
                 text = title,
                 color = TextMain,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 24.dp, bottom = 2.dp),
+                modifier = Modifier.padding(start = 20.dp, bottom = 2.dp),
             )
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 5.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 3.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(videos, key = { "${title}_${it.id}" }) { v ->
                     VideoCard(item = v, width = cardWidth, onClick = { onPick(v) })

@@ -86,7 +86,7 @@ fun LibraryScreen(
         Modifier
             .fillMaxSize()
             .background(Bg)
-            .padding(horizontal = 44.dp, vertical = 24.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -288,10 +288,10 @@ fun LibraryScreen(
                         Text("Danh sách \"${pl.name}\" chưa có video. Khi xem video, bấm '+ List' để thêm vào đây!", color = TextSub, fontSize = 14.sp)
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(248.dp),
+                            columns = GridCells.Adaptive(164.dp),
                             contentPadding = PaddingValues(bottom = 36.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(pl.items, key = { "${pl.id}_${it.id}" }) { v ->
                                 VideoCard(item = v, onClick = { onPick(v, pl.items) })
@@ -314,10 +314,10 @@ fun LibraryScreen(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(248.dp),
+                    columns = GridCells.Adaptive(164.dp),
                     contentPadding = PaddingValues(bottom = 36.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(merged, key = { it.id }) { v ->
                         VideoCard(item = v, onClick = { onPick(v, merged) })

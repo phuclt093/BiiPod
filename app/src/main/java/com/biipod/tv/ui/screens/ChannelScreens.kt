@@ -77,10 +77,10 @@ fun ChannelScreen(
     val subscribed = libState.subscriptions.any { it.id == channelId || (p != null && it.id == p.id) }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(248.dp),
+        columns = GridCells.Adaptive(164.dp),
         modifier = Modifier.fillMaxSize().background(Bg),
-        contentPadding = PaddingValues(start = 44.dp, end = 44.dp, top = 24.dp, bottom = 36.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 36.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -171,10 +171,10 @@ fun SubscriptionsScreen(
     LaunchedEffect(subs.isNotEmpty()) { if (subs.isNotEmpty()) runCatching { firstFocus.requestFocus() } }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(248.dp),
+        columns = GridCells.Adaptive(164.dp),
         modifier = Modifier.fillMaxSize().background(Bg),
-        contentPadding = PaddingValues(start = 44.dp, end = 44.dp, top = 24.dp, bottom = 36.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 36.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) {
@@ -188,7 +188,7 @@ fun SubscriptionsScreen(
         }
 
         if (subs.isNotEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
                 items(subs, key = { it.id }) { c ->
                     ChannelChip(
                         channel = c,

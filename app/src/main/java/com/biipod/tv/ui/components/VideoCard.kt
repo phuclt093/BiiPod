@@ -60,7 +60,7 @@ fun VideoCard(
     Column(
         modifier
             .width(width.dp)
-            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .padding(vertical = 5.dp, horizontal = 4.dp)
     ) {
         val surfaceMod = Modifier
             .fillMaxWidth()
@@ -71,11 +71,11 @@ fun VideoCard(
             onClick = onClick,
             interactionSource = interaction,
             shape = ClickableSurfaceDefaults.shape(shape = shape, focusedShape = shape),
-            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f, pressedScale = 1.02f),
+            scale = ClickableSurfaceDefaults.scale(focusedScale = 1.035f, pressedScale = 1.02f),
             border = ClickableSurfaceDefaults.border(
                 border = Border.None,
                 focusedBorder = Border(
-                    border = BorderStroke(3.dp, Accent),
+                    border = BorderStroke(3.dp, Color.White),
                     inset = 0.dp,
                     shape = shape,
                 ),
@@ -134,23 +134,24 @@ fun VideoCard(
             }
         }
 
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(6.dp))
 
         Text(
             text = item.title,
             color = if (focused) Color.White else TextMain,
-            fontSize = 15.sp,
+            fontSize = 14.sp,
             fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            lineHeight = 19.sp,
+            minLines = 2,
+            lineHeight = 17.sp,
         )
         val meta = listOf(item.author.name, item.viewsText).filter { it.isNotBlank() }.joinToString(" · ")
         if (meta.isNotBlank()) {
             Text(
                 text = meta,
                 color = TextSub,
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 2.dp),

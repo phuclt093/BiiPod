@@ -187,7 +187,7 @@ fun SearchScreen(
         Modifier
             .fillMaxSize()
             .background(Bg)
-            .padding(horizontal = 44.dp, vertical = 24.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
         Row(
             Modifier.fillMaxWidth(),
@@ -342,8 +342,8 @@ fun SearchScreen(
             // Chế độ "Kênh": lưới thẻ kênh, bấm để mở trang kênh.
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 168.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 36.dp),
             ) {
                 items(channels, key = { it.id }) { c ->
@@ -355,9 +355,9 @@ fun SearchScreen(
             }
         } else if (results.isNotEmpty() || channels.isNotEmpty()) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 248.dp),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                columns = GridCells.Adaptive(minSize = 164.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 36.dp),
             ) {
                 // Giống YouTube: kênh khớp từ khoá hiện thành hàng riêng ở đầu kết quả.
