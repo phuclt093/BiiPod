@@ -34,6 +34,7 @@ import androidx.tv.material3.Text
 import coil.compose.AsyncImage
 import com.biipod.tv.data.BiiPodRepository
 import com.biipod.tv.data.ChannelPage
+import com.biipod.tv.data.ChannelPlaylist
 import com.biipod.tv.data.ChannelTab
 import com.biipod.tv.data.SubChannel
 import com.biipod.tv.data.VideoItem
@@ -55,20 +56,29 @@ import kotlinx.coroutines.launch
 fun ChannelScreen(
     channelId: String,
     initialName: String,
+    tab: ChannelTab,
+    playlist: ChannelPlaylist?,
+    onTab: (ChannelTab) -> Unit,
+    onPlaylist: (ChannelPlaylist) -> Unit,
     onPick: (VideoItem, List<VideoItem>) -> Unit,
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val lib = BiiPodRepository.library(ctx)
     val libState by lib.state.collectAsState()
-    var tab by remember(channelId) { mutableStateOf(ChannelTab.VIDEOS) }
     var page by remember(channelId) { mutableStateOf<ChannelPage?>(null) }
-    var loading by remember(channelId) { mutableStateOf(true) }
+    var loading by remember(channelId, tab, playlist) { mutableStateOf(true) }
     val firstFocus = remember { FocusRequester() }
 
-    LaunchedEffect(channelId, tab) {
-        loading = true
-        page = BiiPodRepository.channel(ctx, channelId, tab)
+    LaunchedEffect(channelId, tab, playlist) {
+        val channel = BiiPodRepository.channel(ctx, channelId, tab)
+        page = if (playlist == null) channel else try {
+            channel.copy(videos = BiiPodRepository.direct.playlistVideos(playlist.url), error = null)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            channel.copy(videos = emptyList(), error = "Không tải được danh sách phát.")
+        }
         loading = false
     }
     LaunchedEffect(channelId) { runCatching { firstFocus.requestFocus() } }
@@ -121,7 +131,7 @@ fun ChannelScreen(
                 ChannelTab.entries.forEach { t ->
                     val active = t == tab
                     Button(
-                        onClick = { tab = t },
+                        onClick = { onTab(t) },
                         colors = ButtonDefaults.colors(
                             containerColor = if (active) Accent else CardSurface,
                             contentColor = Color.White,
@@ -133,10 +143,22 @@ fun ChannelScreen(
             }
         }
 
+        if (playlist != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Button(onClick = { onTab(ChannelTab.PLAYLISTS) }) {
+                    Text("‹  ${playlist.title}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
         when {
             loading -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("Đang tải ${tab.label.lowercase()}…", color = TextSub, fontSize = 15.sp, modifier = Modifier.padding(top = 20.dp))
             }
+            playlist == null && tab == ChannelTab.PLAYLISTS && p != null && p.playlists.isNotEmpty() ->
+                items(p.playlists, key = { it.url }) { entry ->
+                    ChannelCard(name = entry.title, avatar = entry.thumbnail, onClick = { onPlaylist(entry) },
+                        subtitle = "Danh sách phát", width = 156)
+                }
             p == null || p.videos.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(p?.error ?: "Kênh này chưa có nội dung ở mục ${tab.label}.", color = TextSub, fontSize = 15.sp, modifier = Modifier.padding(top = 20.dp))
             }

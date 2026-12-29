@@ -52,10 +52,10 @@ object BiiPodRepository {
         BiiPodSettings.observe(ctx).first()
 
     /** Trang kênh: server ViTube nếu đang dùng (lỗi thì về NewPipe trực tiếp), mặc định NewPipe. */
-    suspend fun channel(ctx: Context, channelId: String, tab: ChannelTab = ChannelTab.VIDEOS): ChannelPage {
+    suspend fun channel(ctx: Context, channelId: String, tab: ChannelTab = ChannelTab.ALL): ChannelPage {
         if (channelId.isBlank()) return ChannelPage(error = "Video này không có thông tin kênh.")
         val cfg = currentSettings(ctx)
-        if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
+        if (tab != ChannelTab.ALL && tab != ChannelTab.PLAYLISTS && cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
             val viaServer = runCatching { serverApi(cfg.serverUrl).channel(channelId, tab.key) }.getOrNull()
             if (viaServer != null && viaServer.error == null && viaServer.name.isNotBlank()) return viaServer
         }

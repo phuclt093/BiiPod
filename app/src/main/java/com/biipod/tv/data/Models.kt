@@ -189,12 +189,16 @@ data class SubChannel(
 )
 
 enum class ChannelTab(val key: String, val label: String) {
+    ALL("all", "Mới nhất"),
     VIDEOS("videos", "Video"),
-    LIVE("live", "Trực tiếp"),
     SHORTS("shorts", "Shorts"),
+    LIVE("live", "Trực tiếp"),
+    PLAYLISTS("playlists", "Danh sách phát"),
 }
 
-/** Trang kênh — cùng dạng JSON với /api/channel/[id] của vitube-web. */
+@Serializable
+data class ChannelPlaylist(val url: String, val title: String, val thumbnail: String)
+
 @Serializable
 data class ChannelPage(
     val id: String = "",
@@ -205,6 +209,7 @@ data class ChannelPage(
     val description: String = "",
     val handle: String = "",
     val verified: Boolean = false,
+    val playlists: List<ChannelPlaylist> = emptyList(),
     val videos: List<VideoItem> = emptyList(),
     val error: String? = null,
 )

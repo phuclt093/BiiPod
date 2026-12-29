@@ -18,6 +18,8 @@ import com.biipod.tv.data.AppSettingsSnapshot
 import com.biipod.tv.data.BiiPodRepository
 import com.biipod.tv.data.BiiPodSettings
 import com.biipod.tv.data.SourceMode
+import com.biipod.tv.data.ChannelTab
+import com.biipod.tv.data.ChannelPlaylist
 import com.biipod.tv.data.VideoItem
 import com.biipod.tv.player.BiiPodPlayerScreen
 import com.biipod.tv.ui.components.NavItem
@@ -44,7 +46,10 @@ private sealed interface Screen {
     /** Kênh đăng ký */
     data object Channels : Screen
     /** Trang một kênh; back = màn hình trước khi mở (không quay lại trình phát để khỏi phát lại từ đầu). */
-    data class Channel(val id: String, val name: String, val back: Screen) : Screen
+    data class Channel(
+        val id: String, val name: String, val back: Screen,
+        val tab: ChannelTab = ChannelTab.ALL, val playlist: ChannelPlaylist? = null,
+    ) : Screen
     data class Play(val video: VideoItem, val queue: List<VideoItem> = emptyList()) : Screen
 }
 
@@ -196,6 +201,10 @@ class MainActivity : ComponentActivity() {
                                 is Screen.Channel -> ChannelScreen(
                                     channelId = current.id,
                                     initialName = current.name,
+                                    tab = current.tab,
+                                    playlist = current.playlist,
+                                    onTab = { screen = current.copy(tab = it, playlist = null) },
+                                    onPlaylist = { screen = current.copy(playlist = it) },
                                     onPick = { v, q -> openVideo(v, q) },
                                 )
 
@@ -220,7 +229,7 @@ class MainActivity : ComponentActivity() {
                 BackHandler(enabled = current != Screen.Home && current !is Screen.Play && current != Screen.Update) {
                     screen = when (current) {
                         Screen.ServerSetup -> Screen.Settings
-                        is Screen.Channel -> current.back
+                        is Screen.Channel -> if (current.playlist != null) current.copy(playlist = null) else current.back
                         else -> Screen.Home
                     }
                 }

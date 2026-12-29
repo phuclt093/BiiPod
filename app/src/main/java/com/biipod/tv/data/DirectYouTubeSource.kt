@@ -1,6 +1,8 @@
 package com.biipod.tv.data
 
 import android.util.LruCache
+import org.schabi.newpipe.extractor.playlist.PlaylistInfo
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -313,10 +315,12 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
         )
     }
 
-    /**
-     * Trang kênh: thông tin + một tab (Video / Trực tiếp / Shorts). Đã chạy thử trên POPS Anime với
-     * NewPipe v0.27.1: tab videos 30 mục/trang, livestreams có sẵn. Cache 10 phút mỗi (kênh, tab).
-     */
+    suspend fun playlistVideos(url: String): List<VideoItem> = withContext(Dispatchers.IO) {
+        ensureInit()
+        PlaylistInfo.getInfo(ServiceList.YouTube, url).relatedItems
+            .mapNotNull(::mapStreamItem).distinctBy { it.id }
+    }
+
     suspend fun channel(channelId: String, tab: ChannelTab = ChannelTab.VIDEOS): ChannelPage = withContext(Dispatchers.IO) {
         ensureInit()
         val key = "$channelId|${tab.key}"
@@ -330,19 +334,32 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
             }
             val info = ChannelInfo.getInfo(ServiceList.YouTube, url)
             val filter = when (tab) {
-                ChannelTab.VIDEOS -> ChannelTabs.VIDEOS
+                ChannelTab.ALL, ChannelTab.VIDEOS -> ChannelTabs.VIDEOS
                 ChannelTab.LIVE -> ChannelTabs.LIVESTREAMS
                 ChannelTab.SHORTS -> ChannelTabs.SHORTS
+                ChannelTab.PLAYLISTS -> ChannelTabs.PLAYLISTS
             }
-            val tabHandler = info.tabs.firstOrNull { it.contentFilters.contains(filter) }
+            var playlists = emptyList<ChannelPlaylist>()
             var tabError: String? = null
-            val videos = if (tabHandler == null) {
-                tabError = "Kênh này không có mục ${tab.label}."
-                emptyList()
-            } else runCatching {
-                ChannelTabInfo.getInfo(ServiceList.YouTube, tabHandler).relatedItems
-                    .filterIsInstance<StreamInfoItem>()
-                    .mapNotNull(::mapStreamItem)
+            val videos = runCatching {
+                // YouTube's uploads playlist combines videos, Shorts and broadcasts in publish order.
+                val uploads = if (tab == ChannelTab.ALL && info.id.startsWith("UC")) {
+                    runCatching {
+                        playlistVideos("https://www.youtube.com/playlist?list=UU${info.id.drop(2)}")
+                    }.getOrNull()
+                } else null
+                val streams = uploads?.takeIf { it.isNotEmpty() } ?: run {
+                    val handler = info.tabs.firstOrNull { it.contentFilters.contains(filter) }
+                        ?: return@runCatching emptyList<VideoItem>()
+                    val items = ChannelTabInfo.getInfo(ServiceList.YouTube, handler).relatedItems
+                    if (tab == ChannelTab.PLAYLISTS) {
+                        playlists = items.filterIsInstance<PlaylistInfoItem>()
+                            .distinctBy { it.url }
+                            .map { ChannelPlaylist(it.url, it.name.orEmpty(), it.thumbnails.lastOrNull()?.url.orEmpty()) }
+                    }
+                    items.filterIsInstance<StreamInfoItem>().mapNotNull(::mapStreamItem)
+                }
+                streams
                     .map { v ->
                         // Item trong tab kênh thường thiếu tên/ID người đăng: điền từ kênh.
                         if (v.author.id.isBlank() || v.author.name.isBlank()) v.copy(author = v.author.copy(
@@ -360,9 +377,10 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
                 subsText = formatSubscribers(info.subscriberCount),
                 description = info.description.orEmpty(),
                 videos = videos,
+                playlists = playlists,
                 error = tabError?.takeIf { videos.isEmpty() },
             )
-            channelCache.put(key, CacheEntry(page, now + 10 * 60_000L))
+            if (tabError == null) channelCache.put(key, CacheEntry(page, now + 10 * 60_000L))
             page
         } catch (e: Throwable) {
             ChannelPage(id = channelId, error = "Không mở được kênh (${e.javaClass.simpleName}): ${e.message ?: "lỗi mạng"}")

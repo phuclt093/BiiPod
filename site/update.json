@@ -1,6 +1,6 @@
 {
-    "version":  "1.1.6",
-    "versionCode":  13,
-    "apkUrl":  "https://biipod.pages.dev/BiiPod-TV-latest.apk?v=13",
-    "notes":  "BiiPod TV 1.1.6 – Thêm video mỗi hàng, lọc mục Tiếp tục xem, giữ phím để tua nhanh và chọn phóng đầy màn hình."
+    "version": "1.1.7",
+    "versionCode": 14,
+    "apkUrl": "https://biipod.pages.dev/BiiPod-TV-latest.apk?v=14",
+    "notes": "BiiPod TV 1.1.7 – Thêm mục Mới nhất và Danh sách phát trên trang kênh. Giữ tab và playlist khi quay lại sau khi xem video."
 }
