@@ -91,6 +91,7 @@
   let currentNav = 'home';
   let lastSearchQuery = '';
   let feedRequest;
+  let feedView;
   function cancelFeed() {
     feedRequest?.abort();
     feedRequest = null;
@@ -439,6 +440,7 @@
       });
       row.appendChild(del);
       row.addEventListener('click', () => {
+        restoreSearchSource();
         searchInput.value = term;
         searchDrop.classList.remove('open');
         runSearch(term);
@@ -498,6 +500,10 @@
     if (subsStrip) subsStrip.classList.remove('open');
   }
 
+  function showGridLoading() {
+    videoGrid.innerHTML = '<div class="loading-card" aria-hidden="true"></div>'.repeat(8);
+  }
+
   function renderGrid(items, emptyText, opts) {
     const append = Boolean(opts && opts.append);
     if (!append) {
@@ -547,12 +553,14 @@
       }
 
       const card = document.createElement('article');
-      card.className = 'vcard';
+      card.className = v.isShort ? 'vcard short-card' : 'vcard';
+      card.style.setProperty('--delay', Math.min(i, 7) * 24 + 'ms');
       const isBili = v.source === 'bilibili' || isBiliId(v.id);
       const thumbSrc = v.thumb || (isBili ? 'icon.svg' : `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`);
       card.innerHTML = `
         <div class="thumb-wrap">
-          <img loading="lazy" referrerpolicy="no-referrer" src="${thumbSrc}" alt="" />
+          <img loading="${i < 4 && !append ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" src="${escapeHtml(thumbSrc)}" alt="" />
+          ${v.isShort ? '<span class="dur-badge">▶ Shorts</span>' : ''}
           ${isBili ? '<span class="bili-badge">Bilibili</span>' : ''}
           ${v.isPlaylist
             ? `<div class="pl-overlay"><span>${escapeHtml(v.videoCount || '📑')}</span><small style="font-size:11px;font-weight:600;">Playlist</small></div>`
@@ -567,12 +575,17 @@
           </div>
         </div>
       `;
+      const image = card.querySelector('.thumb-wrap img');
+      image.addEventListener('error', () => {
+        image.src = 'icon.svg';
+        image.classList.add('missing-thumb');
+      }, {once:true});
       const authEl = card.querySelector('.js-author');
       if (authEl && (v.channelId || v.author)) {
         authEl.addEventListener('click', (ev) => {
           ev.stopPropagation();
           if (isBili) {
-            if (searchProvider) searchProvider.value = 'bilibili';
+            selectAuthorSource();
             searchInput.value = v.author || '';
             runSearch(v.author || '');
           } else {
@@ -594,9 +607,15 @@
         foot.appendChild(btnRm);
         card.querySelector('.vbody').appendChild(foot);
       }
+      if (!v.isPlaylist) prepareOnIntent(card, v.id);
+      card._bpVideo = v;
       card.addEventListener('click', () => {
         if (v.isPlaylist) {
           importYoutubePlaylist(v.id, v.title);
+          return;
+        }
+        if (v.isShort && !isBili && !(opts && opts.playQueueName)) {
+          openShortsViewer(v);
           return;
         }
         if (opts && opts.playQueueName) {
@@ -629,10 +648,11 @@
       return;
     }
 
-    for (const pl of lib.playlists) {
+    for (const [i, pl] of lib.playlists.entries()) {
       const thumb = pl.items[0] ? (pl.items[0].thumb || `https://i.ytimg.com/vi/${pl.items[0].id}/hqdefault.jpg`) : 'icon.svg';
       const card = document.createElement('article');
       card.className = 'vcard';
+      card.style.setProperty('--delay', Math.min(i, 7) * 24 + 'ms');
       card.innerHTML = `
         <div class="thumb-wrap">
           <img loading="lazy" src="${thumb}" alt="" />
@@ -671,6 +691,7 @@
   }
 
   function openPlaylistDetailView(plId) {
+    feedView = { playlist:plId };
     currentNav = 'playlist-detail';
     activePlaylistViewId = plId;
     if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
@@ -730,6 +751,7 @@
     feedActions.innerHTML = '';
     document.querySelectorAll('.side-btn[data-nav]').forEach((b) => b.classList.remove('active'));
 
+    feedView = { channelId, nameHint, tab };
     currentChannel = { id: channelId || '', name: nameHint || 'Đang tải kênh…', handle: '', subscribers: '', avatar: '', tab };
     if (channelBanner) channelBanner.classList.add('open');
     if (chName) chName.textContent = currentChannel.name;
@@ -746,13 +768,15 @@
     feedHint.textContent = 'Chỉ hiển thị nội dung chính thức từ kênh này';
     videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tải video của kênh…</div>';
 
+    const request = feedRequest = new AbortController();
     try {
       const qs = new URLSearchParams({ tab });
       if (channelId) qs.set('id', channelId);
       else if (nameHint) qs.set('q', nameHint);
 
-      const r = await fetch(`/api/channel?${qs.toString()}`);
+      const r = await fetch(`/api/channel?${qs.toString()}`, {signal:request.signal});
       const d = await r.json();
+      if (request.signal.aborted) return;
       if (!d || !d.ok) {
         renderGrid([], escapeHtml((d && d.error) || 'Không tải được kênh này.'));
         return;
@@ -796,12 +820,13 @@
       const emptyLabels = {
         all: 'Kênh này chưa có video công khai nào.',
         videos: 'Kênh này chưa có video dài nào (thử chuyển sang tab Phát trực tiếp hoặc Mới nhất).',
+        shorts: 'Kênh này chưa có Shorts công khai.',
         live: 'Kênh này chưa có buổi phát trực tiếp nào.',
         playlists: 'Kênh này chưa có danh sách phát công khai nào.'
       };
       renderGrid(d.items || [], emptyLabels[tab] || emptyLabels.all);
     } catch (_) {
-      renderGrid([], 'Lỗi kết nối khi tải trang kênh.');
+      if (!request.signal.aborted) renderGrid([], 'Lỗi kết nối khi tải trang kênh.');
     }
   }
 
@@ -969,7 +994,7 @@
         </div>
         <div>
           <div class="rel-title">${idx + 1}. ${escapeHtml(v.title)}</div>
-          <div class="rel-meta">${escapeHtml(v.author || '')}</div>
+          <div class="rel-meta"><span class="rel-author">${escapeHtml(v.author || '')}</span></div>
         </div>
       `;
       el.addEventListener('click', () => {
@@ -1033,11 +1058,35 @@
         </div>
         <div>
           <div class="rel-title">${escapeHtml(v.title)}</div>
-          <div class="rel-meta">${escapeHtml(v.author || '')}${v.views ? ' · ' + escapeHtml(v.views) : ''}</div>
+          <div class="rel-meta"><span class="rel-author">${escapeHtml(v.author || '')}</span>${v.views ? ' · ' + escapeHtml(v.views) : ''}</div>
         </div>
       `;
+      prepareOnIntent(el, v.id);
       el.addEventListener('click', () => openVideo(v, { keepQueue: false }));
       relatedList.appendChild(el);
+    }
+  }
+
+  function renderWatchChannel() {
+    const v = currentVideo;
+    const bili = isBiliId(v.id);
+    const name = v.author || (bili ? 'Bilibili' : 'YouTube');
+    const unknown = !v.channelId && (!v.author || name === (bili ? 'Bilibili' : 'YouTube'));
+    watchAuthor.disabled = unknown;
+    btnSubscribe.disabled = unknown;
+    watchAuthor.title = unknown ? '' : (bili ? 'Tìm thêm trên Bilibili' : 'Xem trang kênh') + ' · ' + name;
+    $('watchName').textContent = name;
+    $('watchSubscribers').textContent = v.subscribers || '';
+    watchMeta.textContent = [v.views, v.published].filter(Boolean).join(' · ');
+    const avatar = $('watchAvatar');
+    avatar.textContent = name.trim().split(/\s+/).slice(0, 2)
+      .map(word => Array.from(word)[0]).join('').toUpperCase();
+    if (v.channelAvatar) {
+      const img = document.createElement('img');
+      img.alt = '';
+      img.onerror = () => img.remove();
+      img.src = v.channelAvatar;
+      avatar.appendChild(img);
     }
   }
 
@@ -1051,11 +1100,58 @@
     btnSubscribe.textContent = isSub ? '✓ Đã đăng ký' : '🔔 Đăng ký';
   }
 
-  function enterMiniPip() {
+  // Keep one watch entry per visit from the grid, including autoplay and retries.
+  function recordWatchPage(video, fromFeed) {
+    const url = new URL(location.href);
+    const state = { page:'watch', id:video.id, isShort:Boolean(video.isShort),
+      fromFeed:fromFeed || Boolean(history.state?.fromFeed) };
+    if (fromFeed) {
+      url.searchParams.delete('v');
+      history.replaceState({ page:'feed', y:window.scrollY, view:feedView, filters:searchFilters }, '', url);
+    }
+    url.searchParams.set('v', video.id);
+    if (fromFeed) history.pushState(state, '', url);
+    else history.replaceState(state, '', url);
+  }
+
+  // Only rebuild after a document reload. Normally the exact grid is still mounted.
+  async function restoreFeed(state) {
+    const view = state.view || {};
+    if (state.filters) searchFilters = state.filters;
+    if (view.q) {
+      searchProvider.value = view.prov;
+      await runSearch(view.q, true);
+    } else if (view.tab) await openChannel(view.channelId, view.nameHint, view.tab);
+    else if (view.playlist) openPlaylistDetailView(view.playlist);
+    else if (view.nav) showLibrary(view.nav);
+    else await loadTrending(view.cat || 'all', {shorts:view.shorts});
+  }
+
+  window.addEventListener('popstate', async ({state}) => {
+    if (shortsViewer.isOpen() && state?.page !== 'shorts') {
+      shortsViewer.close();
+      const after = afterShortsClose;
+      afterShortsClose = null;
+      if (after) { after(); return; }
+    } else if (state?.page === 'shorts' && !shortsViewer.isOpen()) {
+      openVideo({id:state.id, isShort:true}, {fromHistory:true});
+      return;
+    }
+    if (state?.page === 'feed') {
+      if (currentVideo && !isMiniPip) enterMiniPip(true);
+      if (!feedView) await restoreFeed(state);
+      if (history.state?.page === 'feed') window.scrollTo({top:state.y, behavior:'instant'});
+    } else if (state?.page === 'watch') {
+      if (currentVideo?.id === state.id) exitMiniPip(true);
+      else openVideo({id:state.id, isShort:state.isShort}, {fromHistory:true});
+    }
+  });
+
+  function enterMiniPip(fromHistory = false) {
     if (!currentVideo) return;
     // Nếu đang dùng <video> gốc (Server riêng) thì hỗ trợ luôn Native Browser PiP
     const nativeVid = playerFrame.querySelector('video');
-    if (nativeVid && document.pictureInPictureEnabled && !document.pictureInPictureElement) {
+    if (!fromHistory && nativeVid && document.pictureInPictureEnabled && !document.pictureInPictureElement) {
       nativeVid.requestPictureInPicture().catch(() => {});
     }
     isMiniPip = true;
@@ -1063,9 +1159,11 @@
     watchStage.classList.add('open', 'mini-mode');
     feedSection.style.display = 'block';
     miniTitle.textContent = currentVideo.title || 'BiiPod PiP';
+    if (!fromHistory && history.state?.fromFeed) history.back();
   }
 
-  function exitMiniPip() {
+  function exitMiniPip(fromHistory = false) {
+    if (isMiniPip && currentVideo && !fromHistory) recordWatchPage(currentVideo, true);
     isMiniPip = false;
     playerDock.classList.remove('miniplayer');
     watchStage.classList.remove('mini-mode');
@@ -1077,13 +1175,83 @@
   }
 
   function cleanupDirectSync() {
+    clearTimeout(switchTimer);
+    switchingTo = '';
     if (directSyncCleanup) {
       try { directSyncCleanup(); } catch (_) {}
       directSyncCleanup = null;
     }
+    playerFrame.querySelectorAll('video, audio').forEach(media => {
+      media.removeAttribute('src');
+      if (media.networkState !== 0) media.load();
+    });
   }
 
+  // One anonymous lookup at a time. Never preload media bytes or account data.
+  let prepared, intentTimer;
+  const hasBiliStreamId = id => /^bili_(v_\d+|p_\d+_\d+)$/.test(id);
+  const mainUrl = id => '/api/video?part=' + (hasBiliStreamId(id) ? 'play' : 'main') + '&id=' + encodeURIComponent(id);
+  function prepareOnIntent(card, id) {
+    if (!isBiliId(id)) return;
+    function prepare() {
+      clearTimeout(intentTimer);
+      const net = navigator.connection;
+      if (!card.isConnected || document.hidden || net?.saveData || /2g/.test(net?.effectiveType) ||
+          localStorage.getItem(LS_SERVER) || getBiliFetchHeaders()['X-Bili-Cookie'] ||
+          prepared?.id === id) return;
+      prepared?.controller.abort();
+      const controller = new AbortController();
+      const entry = prepared = {id, controller};
+      entry.timer = setTimeout(() => {
+        if (prepared === entry) prepared = null;
+        controller.abort();
+      }, 12000);
+      entry.result = fetch(mainUrl(id), {signal:controller.signal, priority:'low'})
+        .then(r => r.ok ? r.json() : null).catch(() => null);
+    }
+    card.addEventListener('pointerenter', e => {
+      clearTimeout(intentTimer);
+      if (e.pointerType === 'mouse') intentTimer = setTimeout(prepare, 240);
+    });
+    card.addEventListener('pointerleave', () => clearTimeout(intentTimer));
+    card.addEventListener('pointerdown', prepare);
+  }
+
+  function takePrepared(id) {
+    clearTimeout(intentTimer);
+    const entry = prepared;
+    prepared = null;
+    if (!entry) return;
+    clearTimeout(entry.timer);
+    if (entry.id === id && !getBiliFetchHeaders()['X-Bili-Cookie'] && !localStorage.getItem(LS_SERVER)) return entry;
+    entry.controller.abort();
+  }
+
+  let videoRequest;
+  let embedRestricted = false;
+
+  function playbackError(message, restricted = false) {
+    if (!currentVideo) return;
+    cleanupDirectSync();
+    embedRestricted = restricted;
+    const original = $('openOriginal');
+    playerFrame.innerHTML = `<div class="playback-error" role="alert">
+      <strong>${escapeHtml(message)}</strong>
+      <div><a class="btn primary" target="_blank" rel="noopener noreferrer" href="${escapeHtml(original.href)}">${original.textContent}</a>
+      <button type="button" class="btn ghost">Thử lại</button></div></div>`;
+    playerFrame.querySelector('button').onclick = () => openVideo(currentVideo, { keepQueue:true, preservePip:true });
+    updatePlayerModeUi('Không phát được video', false);
+    btnSwitchSource.hidden = restricted;
+    if (restricted) btnSwitchSource.style.display = 'none';
+  }
+
+  playerFrame.addEventListener('error', event => {
+    if (!playerFrame.contains(event.target) || !event.target.matches('audio,video')) return;
+    playbackError('Không tải được hình hoặc tiếng. Hãy thử lại để lấy liên kết mới.');
+  }, true);
+
   function closeWatchStage() {
+    videoRequest?.abort();
     cleanupDirectSync();
     isMiniPip = false;
     currentVideo = null;
@@ -1102,17 +1270,38 @@
 
   function updatePlayerModeUi(labelHtml, showQualities) {
     if (playerModeStatus) playerModeStatus.innerHTML = labelHtml;
+    $('openOriginal').hidden = Boolean(playerFrame.querySelector('.playback-error'));
     if (selQuality) selQuality.style.display = showQualities ? 'inline-block' : 'none';
     if (btnSwitchSource) {
       const isBili = Boolean(currentVideo && isBiliId(currentVideo.id));
       btnSwitchSource.style.display = isBili ? 'none' : 'inline-flex';
-      btnSwitchSource.textContent = currentPlayerMode === 'direct'
+      btnSwitchSource.textContent = currentPlayerMode !== 'embed'
         ? '▶ Đổi sang Trình nhúng'
-        : '⚡ Luồng trực tiếp (Vượt chặn / 0 QC)';
+        : 'Đổi nguồn phát';
     }
   }
 
-  function mountEmbedPlayer(id, title) {
+  const embedOrigin = 'https://www.youtube-nocookie.com';
+  let switchingTo = '', switchTimer;
+  function mountEmbedPlayer(id, title, fresh = false) {
+    const frame = $('ytPlayerIframe');
+    clearTimeout(switchTimer);
+    switchingTo = '';
+    if (!fresh && frame?.dataset.ready === 'yes' && frame.dataset.video !== id) {
+      frame.dataset.ready = 'no';
+      frame.title = title || 'YouTube';
+      switchingTo = id;
+      frame.contentWindow.postMessage(JSON.stringify({
+        event:'command', func:'loadVideoById', args:[id]
+      }), embedOrigin);
+      // Some embedded browsers ignore JS commands. Fall back to a clean player.
+      switchTimer = setTimeout(() => {
+        if (switchingTo === id && currentVideo?.id === id && frame === $('ytPlayerIframe'))
+          mountEmbedPlayer(id, title, true);
+      }, 2200);
+      updatePlayerModeUi('Nguồn phát: <strong>YouTube</strong>', false);
+      return;
+    }
     cleanupDirectSync();
     currentPlayerMode = 'embed';
     const originParam = encodeURIComponent(window.location.origin);
@@ -1120,14 +1309,17 @@
       src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0&modestbranding=1&iv_load_policy=3&enablejsapi=1&origin=${originParam}"
       title="${escapeHtml(title)}"
       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-      allowfullscreen></iframe>`;
+      referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe>`;
     const ifr = $('ytPlayerIframe');
     if (ifr) {
+      ifr.dataset.video = id;
       ifr.addEventListener('load', () => {
-        try { ifr.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*'); } catch (_) {}
+        const send = data => ifr.contentWindow?.postMessage(JSON.stringify(data), 'https://www.youtube-nocookie.com');
+        send({event:'listening', id:1});
+        send({event:'command', func:'addEventListener', args:['onError']});
       });
     }
-    updatePlayerModeUi('Nguồn phát: <strong style="color:#fff;">YouTube Sạch</strong>', false);
+    updatePlayerModeUi('Nguồn phát: <strong style="color:#fff;">YouTube</strong>', false);
   }
 
   function mountDirectHtml5Player(streams, preferredHeight, resumeAtSec) {
@@ -1135,7 +1327,7 @@
     if (!streams || !streams.ok) return false;
 
     const videos = streams.videos || [];
-    const muxed = streams.muxed || [];
+    const muxed = [...(streams.muxed || [])];
     const audioUrl = streams.audio || '';
 
     // Ưu tiên adaptive H.264 + audio (có đủ 1080p/720p/480p), fallback muxed MP4
@@ -1180,12 +1372,12 @@
         }
       };
 
-      vEl.addEventListener('play', () => { syncAudio(); aEl.play().catch(() => {}); });
+      let waiting = true;
       vEl.addEventListener('pause', () => { aEl.pause(); });
-      vEl.addEventListener('waiting', () => { aEl.pause(); });
-      vEl.addEventListener('playing', () => { syncAudio(); aEl.play().catch(() => {}); });
-      vEl.addEventListener('seeking', syncAudio);
-      vEl.addEventListener('seeked', () => { syncAudio(); if (!vEl.paused) aEl.play().catch(() => {}); });
+      vEl.addEventListener('waiting', () => { waiting = true; aEl.pause(); });
+      vEl.addEventListener('playing', () => { waiting = false; syncAudio(); aEl.play().catch(() => {}); });
+      vEl.addEventListener('seeking', () => { waiting = true; aEl.pause(); syncAudio(); });
+      vEl.addEventListener('seeked', syncAudio);
       vEl.addEventListener('ratechange', syncAudio);
       vEl.addEventListener('volumechange', syncAudio);
       vEl.addEventListener('ended', () => {
@@ -1194,7 +1386,7 @@
       });
 
       const driftIv = setInterval(() => {
-        if (vEl.paused || vEl.seeking) return;
+        if (waiting || vEl.paused || vEl.seeking) return;
         if (Math.abs((aEl.currentTime || 0) - (vEl.currentTime || 0)) > 0.22) {
           try { aEl.currentTime = vEl.currentTime; } catch (_) {}
         }
@@ -1214,6 +1406,9 @@
       return true;
     }
 
+    if (!muxed.length && streams.source === 'bilibili' && videos.length && !audioUrl) {
+      muxed.push(videos.find(v => v.height === preferredHeight) || videos[0]);
+    }
     if (muxed.length) {
       currentPlayerMode = 'direct';
       playerFrame.innerHTML = `<video id="biiDirectVideo" controls autoplay playsinline src="${muxed[0].url}"></video>`;
@@ -1226,37 +1421,85 @@
           if (queue.items.length > 0 || (chkAutoplay && chkAutoplay.checked)) playNextVideo();
         });
       }
-      updatePlayerModeUi(`Nguồn phát: <strong style="color:#6ee7b7;">⚡ Trực tiếp MP4 (${escapeHtml(muxed[0].quality)}) · Không quảng cáo</strong>`, false);
+      const note = streams.source === 'bilibili' && !audioUrl ? ' · Có thể thiếu âm thanh' : '';
+      updatePlayerModeUi(`Nguồn phát: <strong style="color:#6ee7b7;">MP4 (${escapeHtml(muxed[0].quality)})${note}</strong>`, false);
       return true;
     }
     return false;
   }
 
-  // Lắng nghe YouTube IFrame API: tự chuyển bài khi kết thúc (state=0) & tự vượt lỗi chặn embed (error=101/150)!
-  window.addEventListener('message', (ev) => {
-    if (!ev.origin || (!ev.origin.includes('youtube-nocookie.com') && !ev.origin.includes('youtube.com'))) return;
-    try {
-      const data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data;
-      if (data && data.event === 'infoDelivery' && data.info && data.info.playerState === 0) {
-        if (queue.items.length > 0 || (chkAutoplay && chkAutoplay.checked)) {
-          playNextVideo();
-        }
-      }
-      if (data && data.event === 'onError' && (data.info === 101 || data.info === 150)) {
-        if (currentStreams && currentStreams.ok && currentPlayerMode === 'embed') {
-          if (mountDirectHtml5Player(currentStreams, 720, 0)) {
-            showToast('⚡ Chủ kênh tắt nhúng — BiiPod đã tự chuyển sang luồng phát trực tiếp!');
-          }
-        }
-      }
-    } catch (_) {}
+  window.addEventListener('message', ev => {
+    const iframe = $('ytPlayerIframe');
+    if (!iframe || ev.source !== iframe.contentWindow ||
+        !['https://www.youtube-nocookie.com', 'https://www.youtube.com'].includes(ev.origin)) return;
+    let data;
+    try { data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data; } catch { return; }
+    const delivered = data?.event === 'infoDelivery' || data?.event === 'initialDelivery';
+    const reportedId = delivered && data.info?.videoData?.video_id;
+    if (switchingTo) {
+      if (reportedId !== switchingTo) return;
+      clearTimeout(switchTimer);
+      iframe.dataset.video = switchingTo;
+      switchingTo = '';
+    }
+    if (reportedId && reportedId !== iframe.dataset.video) return;
+    if (delivered && data.info?.playerState === 1) iframe.dataset.ready = 'yes';
+    if (data?.event === 'infoDelivery' && data.info?.playerState === 0 &&
+        (queue.items.length || chkAutoplay?.checked)) playNextVideo();
+    if (data?.event !== 'onError') return;
+    const code = Number(data.info);
+    const reasons = {
+      2: 'Mã video không hợp lệ.',
+      5: 'Trình duyệt không phát được video này.',
+      100: 'Video đã bị gỡ hoặc đặt ở chế độ riêng tư.',
+      101: 'Chủ kênh không cho phép phát nhúng.',
+      153: 'YouTube không xác minh được trang nhúng.'
+    };
+    playbackError(reasons[code === 150 ? 101 : code] || 'YouTube không phát được video này.', [100,101,150].includes(code));
   });
+
+  function applyVideoDetails(video) {
+    const isBili = isBiliId(currentVideo.id);
+    const dv = Object.assign({}, video);
+    if (!dv.title) delete dv.title;
+    if (!dv.author || (currentVideo.author && dv.author === (isBili ? 'Bilibili' : 'YouTube'))) delete dv.author;
+    for (const key of ['channelId', 'channelAvatar', 'subscribers', 'views', 'published']) {
+      if (!dv[key]) delete dv[key];
+    }
+    if (!dv.thumb) delete dv.thumb;
+    currentVideo = Object.assign(currentVideo, dv);
+    watchTitle.textContent = currentVideo.title;
+    miniTitle.textContent = currentVideo.title;
+    renderWatchChannel();
+    document.title = `${currentVideo.title} — BiiPod`;
+    if (currentVideo.description) {
+      watchDescText.textContent = currentVideo.description;
+      watchDescBox.classList.add('clamped');
+      btnDescToggle.textContent = 'Xem thêm';
+      watchDescBox.style.display = 'block';
+    }
+    const curLib = loadLib();
+    curLib.history = [currentVideo, ...curLib.history.filter((x) => x.id !== currentVideo.id)].slice(0, 100);
+    saveLib(curLib);
+    syncWatchButtons();
+  }
 
   async function openVideo(videoObj, opts) {
     cancelFeed();
     const id = typeof videoObj === 'string' ? videoObj : videoObj.id;
     if (!id) return;
 
+    const keepMini = Boolean(isMiniPip && opts?.preservePip);
+    if (!keepMini && !opts?.fromHistory) {
+      recordWatchPage(typeof videoObj === 'string' ? {id} : videoObj, Boolean(feedView) && (!currentVideo || isMiniPip));
+    }
+    const warm = takePrepared(id);
+    videoRequest?.abort();
+    const request = videoRequest = new AbortController();
+    currentRelated = [];
+    embedRestricted = false;
+    btnSwitchSource.hidden = false;
+    btnSwitchSource.disabled = false;
     cleanupDirectSync();
     currentStreams = null;
 
@@ -1270,7 +1513,10 @@
       ? { id, title: isBili ? `Video Bilibili (${id})` : `Video ${id}`, author: isBili ? 'Bilibili' : 'YouTube', source: isBili ? 'bilibili' : 'youtube', thumb: isBili ? 'icon.svg' : `https://i.ytimg.com/vi/${id}/hqdefault.jpg` }
       : Object.assign({}, videoObj);
 
-    const keepMini = Boolean(isMiniPip && opts && opts.preservePip);
+    playerDock.classList.toggle('short-player', Boolean(currentVideo.isShort));
+    $('openOriginal').hidden = false;
+    $('openOriginal').href = getVideoShareUrl({id});
+    $('openOriginal').textContent = isBili ? 'Mở Bilibili ↗' : 'Mở YouTube ↗';
     if (!keepMini) {
       isMiniPip = false;
       playerDock.classList.remove('miniplayer');
@@ -1285,7 +1531,7 @@
     const customSrv = (localStorage.getItem(LS_SERVER) || '').trim().replace(/\/+$/, '');
     if (customSrv) {
       currentPlayerMode = 'server';
-      playerFrame.innerHTML = `<video controls autoplay playsinline src="${customSrv}/api/stream/${encodeURIComponent(id)}"></video>`;
+      playerFrame.innerHTML = `<video controls autoplay playsinline src="${escapeHtml(customSrv)}/api/stream/${encodeURIComponent(id)}"></video>`;
       const vEl = playerFrame.querySelector('video');
       if (vEl) {
         vEl.addEventListener('ended', () => {
@@ -1295,7 +1541,7 @@
       updatePlayerModeUi('Nguồn phát: <strong style="color:#67e8f9;">Server riêng</strong>', false);
     } else if (isBili) {
       currentPlayerMode = 'direct';
-      playerFrame.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#93c5fd;font-weight:700;padding:20px;text-align:center;">📺 Đang trích xuất luồng phát trực tiếp từ Bilibili.tv…</div>';
+      playerFrame.innerHTML = '<div class="playback-loading" role="status">Đang mở Bilibili…</div>';
       updatePlayerModeUi('Nguồn phát: <strong style="color:#38bdf8;">📺 Đang tải luồng Bilibili…</strong>', false);
     } else {
       mountEmbedPlayer(id, currentVideo.title);
@@ -1303,8 +1549,7 @@
 
     watchTitle.textContent = currentVideo.title || 'Đang tải…';
     miniTitle.textContent = currentVideo.title || 'Đang phát…';
-    watchAuthor.textContent = currentVideo.author || 'YouTube';
-    watchMeta.textContent = [currentVideo.views, currentVideo.published].filter(Boolean).join(' · ');
+    renderWatchChannel();
     watchDescBox.style.display = 'none';
     document.title = `${currentVideo.title || 'Xem video'} — BiiPod`;
 
@@ -1313,83 +1558,82 @@
     saveLib(lib);
     syncWatchButtons();
 
-    try {
-      const nextUrl = new URL(window.location.href);
-      nextUrl.searchParams.set('v', id);
-      window.history.replaceState({}, '', nextUrl.toString());
-    } catch (_) {}
-
     relatedList.innerHTML = '<div class="state-box" style="padding:18px;">Đang tải video liên quan…</div>';
+    const metadata = new AbortController();
+    request.signal.addEventListener('abort', () => metadata.abort(), { once:true });
+    const deadline = setTimeout(() => metadata.abort(), 18000);
     try {
-      const r = await fetch(`/api/video?id=${encodeURIComponent(id)}`, {
-        headers: isBili ? getBiliFetchHeaders() : {}
-      });
-      const data = await r.json();
-      if (!currentVideo || currentVideo.id !== id) return;
-      if (data && data.ok) {
-        currentStreams = data.streams || null;
+      if (warm) metadata.signal.addEventListener('abort', () => warm.controller.abort(), {once:true});
+      let data = warm ? await warm.result : null;
+      if (metadata.signal.aborted) throw metadata.signal.reason;
+      if (!data?.streams?.ok) {
+        const response = await fetch(mainUrl(id), {
+          signal: metadata.signal, headers: isBili ? getBiliFetchHeaders() : {}
+        });
+        data = await response.json();
+        if (!response.ok) data.ok = false;
+      }
+      clearTimeout(deadline);
+      if (request.signal.aborted || !currentVideo || currentVideo.id !== id) return;
+      if (data?.ok && (!isBili || data.video)) {
+        if (data.streams) currentStreams = data.streams;
         if (data.video) {
-          const dv = Object.assign({}, data.video);
-          if (!dv.title) delete dv.title;
-          if (!dv.author) delete dv.author;
-          if (!dv.thumb) delete dv.thumb;
-          currentVideo = Object.assign(currentVideo, dv);
-          watchTitle.textContent = currentVideo.title;
-          miniTitle.textContent = currentVideo.title;
-          watchAuthor.textContent = currentVideo.author;
-          watchMeta.textContent = [currentVideo.subscribers, currentVideo.views, currentVideo.published].filter(Boolean).join(' · ');
-          document.title = `${currentVideo.title} — BiiPod`;
-          if (currentVideo.description) {
-            watchDescText.textContent = currentVideo.description;
-            watchDescBox.classList.add('clamped');
-            btnDescToggle.textContent = 'Xem thêm';
-            watchDescBox.style.display = 'block';
+          applyVideoDetails(data.video);
+          if (!customSrv && isBili && !mountDirectHtml5Player(currentStreams, 720, 0)) {
+            playbackError(currentStreams?.error || 'Bilibili không trả về luồng khả dụng.');
+            const login = document.createElement('button');
+            login.className = 'btn ghost';
+            login.textContent = 'Đăng nhập Bilibili';
+            login.onclick = () => openAccountModalTab('bilibili');
+            playerFrame.querySelector('.playback-error div').appendChild(login);
           }
-          const curLib = loadLib();
-          curLib.history = [currentVideo, ...curLib.history.filter((x) => x.id !== currentVideo.id)].slice(0, 100);
-          saveLib(curLib);
-          syncWatchButtons();
-
-          // Tự động phát HTML5 trực tiếp cho Bilibili hoặc video YouTube tắt nhúng
-          if (!customSrv && (isBili || data.video.playableInEmbed === false)) {
-            if (currentStreams && currentStreams.ok) {
-              if (mountDirectHtml5Player(currentStreams, 720, 0) && !isBili) {
-                showToast('⚡ Video tắt nhúng — BiiPod đã tự chuyển sang luồng trực tiếp HTML5!');
-              }
-            } else if (isBili) {
-              const errMsg = (currentStreams && currentStreams.error) || 'Video Bilibili này không có luồng miễn phí khả dụng.';
-              const webUrl = getVideoShareUrl(currentVideo);
-              playerFrame.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;height:100%;padding:24px;text-align:center;color:#e2e8f0;">
-                <div style="font-size:15px;font-weight:700;color:#fda4af;">⚠ ${escapeHtml(errMsg)}</div>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
-                  <button type="button" class="btn sm primary" id="btnInlineBiliLogin">📺 Đăng nhập Bilibili</button>
-                  <a class="btn sm ghost" href="${escapeHtml(webUrl)}" target="_blank" rel="noopener">Mở trên Bilibili.tv ↗</a>
-                </div>
-              </div>`;
-              const ilBtn = $('btnInlineBiliLogin');
-              if (ilBtn) ilBtn.addEventListener('click', () => openAccountModalTab('bilibili'));
-              updatePlayerModeUi('Nguồn phát: <strong style="color:#fda4af;">Bilibili (Yêu cầu đăng nhập / VIP)</strong>', false);
-            }
-          }
+        }
+        if (hasBiliStreamId(id) && (customSrv || currentStreams?.ok)) {
+          // Start playback before looking up the description or episode list.
+          const details = fetch('/api/video?part=details&id=' + encodeURIComponent(id), {
+            signal: request.signal, headers: getBiliFetchHeaders(), priority:'low'
+          }).then(r => r.ok ? r.json() : null).catch(() => null);
+          const update = result => {
+            if (request.signal.aborted || !result?.ok) return;
+            if (result.video) applyVideoDetails(result.video);
+            if (result.related?.length) data.related = result.related;
+          };
+          if (id.startsWith('bili_p_')) {
+            update(await details);
+            if (request.signal.aborted) return;
+          } else details.then(update);
         }
         renderRelated(data.related || []);
-      } else {
-        if (isBili) {
-          playerFrame.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:#fda4af;font-weight:700;">⚠ ${escapeHtml((data && data.error) || 'Không lấy được luồng phát Bilibili.')}</div>`;
+        if (isBili && !data.related?.length && (customSrv || currentStreams?.ok)) {
+          const more = await fetch(`/api/trending?cat=bilibili&exclude=${encodeURIComponent(id)}`, {
+            signal: request.signal, headers: getBiliFetchHeaders()
+          }).then(r => r.json()).catch(() => null);
+          if (!request.signal.aborted && more?.ok) renderRelated(more.items);
         }
-        relatedList.innerHTML = '<div class="state-box" style="padding:18px;">Không tải được video liên quan.</div>';
+      } else {
+        if (isBili && !customSrv) playbackError(data?.error || 'Không lấy được video Bilibili.');
+        relatedList.textContent = 'Không tải được video liên quan.';
       }
-    } catch (_) {
-      relatedList.innerHTML = '<div class="state-box" style="padding:18px;">Không kết nối được API gợi ý.</div>';
+    } catch {
+      if (request.signal.aborted || request !== videoRequest || !currentVideo) return;
+      if (isBili && !customSrv) playbackError('Không kết nối được Bilibili.');
+      relatedList.textContent = 'Không tải được video liên quan.';
+    } finally {
+      clearTimeout(deadline);
     }
   }
 
-  /* ==================== FEED / SEARCH + BỘ LỌC YOUTUBE ==================== */
   function countActiveFilters() {
     return Object.values(searchFilters).filter(Boolean).length;
   }
 
   function syncFilterUi() {
+    const shorts = searchFilters.type === 'shorts';
+    document.querySelector('[data-qfilter="type:shorts"]').style.display = isSearchMode ? '' : 'none';
+    if (shorts) searchFilters.duration = '';
+    document.querySelectorAll('[data-fgroup="duration"], [data-qfilter^="duration:"]').forEach(btn => {
+      btn.disabled = shorts;
+    });
     const cnt = countActiveFilters();
     if (btnToggleFilterPanel) {
       btnToggleFilterPanel.textContent = cnt > 0 ? `🎚 Bộ lọc (${cnt})` : '🎚 Bộ lọc';
@@ -1442,17 +1686,22 @@
     const append = Boolean(opts && opts.append);
     const excludeCurrent = Boolean((opts && opts.forceFresh) || append);
     currentCat = cat || 'all';
+    const shorts = Boolean(opts.shorts);
+    feedView = { cat:currentCat, shorts };
+    const filters = shorts ? { type:'shorts' } : searchFilters;
     isSearchMode = false;
 
     if (!append) {
       hideChannelAndSubsUi();
       if (watchStage.classList.contains('open') && !isMiniPip) enterMiniPip();
-      catChips.style.display = 'flex';
+      currentNav = shorts ? 'shorts' : 'home';
+      document.querySelectorAll('.side-btn[data-nav]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.nav === currentNav);
+      });
+      catChips.style.display = shorts ? 'none' : 'flex';
       feedActions.innerHTML = '';
-      if (filterBar) filterBar.classList.toggle('open', currentCat !== 'bilibili');
-      if (filterPanel && currentCat === 'bilibili') filterPanel.classList.remove('open');
-      if (searchProvider && currentCat === 'bilibili') searchProvider.value = 'bilibili';
-      else if (searchProvider && currentCat === 'all') searchProvider.value = 'youtube';
+      if (filterBar) filterBar.classList.toggle('open', !shorts && currentCat !== 'bilibili');
+      if (filterPanel && (shorts || currentCat === 'bilibili')) filterPanel.classList.remove('open');
       syncFilterUi();
 
       const btnRefresh = document.createElement('button');
@@ -1460,7 +1709,7 @@
       btnRefresh.className = 'btn sm ghost';
       btnRefresh.textContent = '🔄 Đổi đề xuất';
       btnRefresh.title = 'Tải loạt video đề xuất hoàn toàn mới';
-      btnRefresh.addEventListener('click', () => loadTrending(currentCat, { forceFresh: true }));
+      btnRefresh.addEventListener('click', () => loadTrending(currentCat, { shorts, forceFresh: true }));
       feedActions.appendChild(btnRefresh);
 
       if (currentCat === 'bilibili') {
@@ -1486,11 +1735,11 @@
         edu: 'Kiến thức & Học tập'
       };
       const activeCnt = countActiveFilters();
-      feedHeading.textContent = labels[currentCat] || 'Khám phá';
-      feedHint.textContent = activeCnt > 0
+      feedHeading.textContent = shorts ? 'Shorts' : labels[currentCat] || 'Khám phá';
+      feedHint.textContent = shorts ? 'Video ngắn từ YouTube' : activeCnt > 0
         ? `Đang áp dụng ${activeCnt} bộ lọc · Phím tắt: / tìm kiếm · I thu nhỏ PiP`
         : 'Đang làm mới đề xuất phù hợp với gu xem của bạn…';
-      videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang chọn lọc video đề xuất mới…</div>';
+      showGridLoading();
     }
 
     const request = new AbortController();
@@ -1499,10 +1748,10 @@
       const lib = loadLib();
       const nonce = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       const qs = new URLSearchParams({ cat: currentCat, nonce });
-      if (searchFilters.upload) qs.set('upload', searchFilters.upload);
-      if (searchFilters.type) qs.set('type', searchFilters.type);
-      if (searchFilters.duration) qs.set('duration', searchFilters.duration);
-      if (searchFilters.sort) qs.set('sort', searchFilters.sort);
+      if (filters.upload) qs.set('upload', filters.upload);
+      if (filters.type) qs.set('type', filters.type);
+      if (filters.duration) qs.set('duration', filters.duration);
+      if (filters.sort) qs.set('sort', filters.sort);
 
       // Gửi tín hiệu cá nhân hóa riêng tư từ hồ sơ trình duyệt (không lưu lên server)
       const histAndLiked = [...(lib.liked || []).slice(0, 12), ...(lib.history || []).slice(0, 18)];
@@ -1538,7 +1787,7 @@
         const activeCnt = countActiveFilters();
         if (currentCat === 'bilibili') {
           feedHint.textContent = '📺 Nguồn Bilibili.tv tiếng Việt (vi_VN) · Phát trực tiếp không quảng cáo · Đồng bộ cùng BiiPod TV & Desktop';
-        } else if (activeCnt === 0) {
+        } else if (!shorts && activeCnt === 0) {
           feedHint.textContent = (d && d.personalized)
             ? '✨ Đề xuất cá nhân hóa theo video đã xem & kênh bạn đăng ký · Bấm “Đổi đề xuất” để làm mới bất cứ lúc nào'
             : 'Video mới cập nhật trong tuần · Bấm “🔄 Đổi đề xuất” để xem thêm nội dung khác';
@@ -1560,16 +1809,53 @@
         btnMore.addEventListener('click', () => {
           btnMore.disabled = true;
           btnMore.textContent = 'Đang tải thêm đề xuất…';
-          loadTrending(currentCat, { append: true });
+          loadTrending(currentCat, { shorts, append: true });
         });
         moreRow.appendChild(btnMore);
         videoGrid.appendChild(moreRow);
       }
     } catch (_) {
       if (request.signal.aborted) return;
-      if (!append) renderGrid([], 'Không kết nối được máy chủ BiiPod Edge.');
-      else showToast('Không tải thêm được đề xuất lúc này.');
+      if (!append) {
+        const bili = currentCat === 'bilibili';
+        const source = bili ? 'Bilibili' : 'YouTube';
+        const subject = shorts ? 'Shorts' : !bili && filters.type === 'live' ? 'danh sách trực tiếp' : 'đề xuất';
+        feedHint.textContent = navigator.onLine === false
+          ? 'Bạn đang ngoại tuyến. Hãy kiểm tra kết nối mạng.'
+          : 'Bạn có thể thử lại hoặc chuyển nguồn.';
+        renderGrid([], `Chưa tải được ${subject} từ ${source}.`);
+        const box = videoGrid.querySelector('.state-box');
+        const retry = document.createElement('button');
+        retry.className = 'btn sm ghost';
+        retry.textContent = 'Thử lại';
+        retry.onclick = () => loadTrending(currentCat, { shorts, forceFresh: true });
+        const change = document.createElement('button');
+        change.className = 'btn sm primary';
+        change.textContent = bili ? 'Xem YouTube' : 'Xem Bilibili';
+        change.onclick = () => catChips.querySelector(bili ? '[data-cat="all"]' : '[data-cat="bilibili"]').click();
+        box.append(document.createElement('br'), retry, ' ', change);
+      } else {
+        const retry = videoGrid.querySelector('.load-more-row button');
+        if (retry) {
+          retry.disabled = false;
+          retry.textContent = 'Thử tải lại';
+        }
+        showToast('Không tải thêm được đề xuất lúc này.');
+      }
     }
+  }
+
+  let previousSource = null;
+  function selectAuthorSource() {
+    if (!searchProvider) return;
+    previousSource ??= searchProvider.value;
+    searchProvider.value = 'bilibili';
+  }
+
+  function restoreSearchSource() {
+    if (previousSource === null) return;
+    searchProvider.value = previousSource;
+    previousSource = null;
   }
 
   async function runSearch(query, keepFilters = false) {
@@ -1588,18 +1874,20 @@
       await importYoutubePlaylist(plId, '');
       return;
     }
-    const directId = extractVideoId(q);
+    const directId = /^[a-zA-Z]{11}$/.test(q) ? '' : extractVideoId(q);
     if (directId) {
       openVideo(directId, { keepQueue: false });
       return;
     }
 
-    const prov = (searchProvider && searchProvider.value === 'bilibili') ? 'bilibili' : 'youtube';
-
+    const prov = searchProvider?.value || 'all';
+    searchInput.value = q;
     if (!keepFilters && !preserveNextSearchFilter && q !== lastSearchQuery) {
       searchFilters = { upload: '', type: '', duration: '', sort: '' };
     }
     preserveNextSearchFilter = false;
+    document.querySelectorAll('.side-btn[data-nav]').forEach(btn => btn.classList.remove('active'));
+    feedView = { q, prov };
     lastSearchQuery = q;
     isSearchMode = true;
     recordSearch(q);
@@ -1611,45 +1899,79 @@
     if (filterPanel && prov === 'bilibili') filterPanel.classList.remove('open');
     syncFilterUi();
 
-    const activeCnt = countActiveFilters();
-    feedHeading.textContent = prov === 'bilibili'
-      ? `📺 Kết quả Bilibili: “${q}”`
-      : `Kết quả tìm kiếm: “${q}”`;
-    feedHint.textContent = prov === 'bilibili'
-      ? 'Đang tìm trên nguồn Bilibili.tv (Anime & Video tiếng Việt) · Chuyển về YouTube ngay ở ô tìm kiếm'
-      : (activeCnt > 0 ? `Đang áp dụng ${activeCnt} bộ lọc YouTube` : 'Dùng thanh bộ lọc bên dưới giống YouTube (Mới nhất, Hôm nay, Trực tiếp, Kênh…)');
-    videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tìm kiếm…</div>';
+    const names = { youtube: 'YouTube', bilibili: 'Bilibili' };
+    const filtered = prov !== 'bilibili' && countActiveFilters() > 0;
+    const sources = prov === 'all' ? (filtered ? ['youtube'] : Object.keys(names)) : [prov];
+    feedHeading.textContent = `Kết quả tìm kiếm “${q}”`;
+    showGridLoading();
     const request = new AbortController();
     feedRequest = request;
-    try {
-      const qs = new URLSearchParams({ q, provider: prov });
-      if (prov === 'youtube') {
-        if (searchFilters.upload) qs.set('upload', searchFilters.upload);
-        if (searchFilters.type) qs.set('type', searchFilters.type);
-        if (searchFilters.duration) qs.set('duration', searchFilters.duration);
-        if (searchFilters.sort) qs.set('sort', searchFilters.sort);
-      }
+    const results = new Map();
+    let painted = 0;
+    const failed = new Set();
 
-      const r = await fetch(`/api/search?${qs.toString()}`, {
-        signal: request.signal,
-        headers: prov === 'bilibili' ? getBiliFetchHeaders() : {}
+    function updateResults() {
+      const status = sources.map(source => {
+        const count = results.get(source)?.length;
+        const state = failed.has(source) ? 'lỗi kết nối' : count === undefined ? 'đang tìm…' : count;
+        return `${names[source]}: ${state}`;
       });
-      if (!r.ok) throw new Error(String(r.status));
-      const d = await r.json();
-      if (request.signal.aborted) return;
-      if (d && d.directVideoId) {
-        openVideo(d.directVideoId, { keepQueue: false });
-        return;
+      if (filtered) status.push('Bộ lọc chỉ áp dụng cho YouTube');
+      feedHint.textContent = status.join(' · ');
+      if (failed.has('youtube')) {
+        const link = document.createElement('a');
+        link.href = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(q);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Tìm trực tiếp trên YouTube ↗';
+        feedHint.append(' · ', link);
       }
-      renderGrid((d && d.items) || [], `Không tìm thấy kết quả nào cho “${escapeHtml(q)}” với bộ lọc hiện tại.`);
-    } catch (_) {
-      if (request.signal.aborted) return;
-      renderGrid([], 'Lỗi tìm kiếm — vui lòng thử lại sau giây lát.');
+      const lists = sources.map(source => results.get(source) || []);
+      const items = [];
+      for (let i = 0; i < Math.max(...lists.map(list => list.length)); i++) {
+        for (const list of lists) if (list[i]) items.push(list[i]);
+      }
+      if (painted && painted === items.length) return;
+      if (items.length || results.size + failed.size === sources.length) {
+        painted = items.length;
+        renderGrid(items, failed.size
+          ? 'Chưa lấy được đủ kết quả. Vui lòng thử lại.'
+          : `Không tìm thấy kết quả cho “${escapeHtml(q)}”.`);
+      }
     }
+
+    updateResults();
+    await Promise.all(sources.map(async source => {
+      const qs = new URLSearchParams({ q, provider: source });
+      if (source === 'youtube') {
+        for (const [key, value] of Object.entries(searchFilters)) if (value) qs.set(key, value);
+      }
+      const controller = new AbortController();
+      const stop = () => controller.abort();
+      request.signal.addEventListener('abort', stop, { once: true });
+      const timer = setTimeout(stop, 15000);
+      try {
+        const response = await fetch(`/api/search?${qs}`, {
+          signal: controller.signal,
+          headers: source === 'bilibili' ? getBiliFetchHeaders() : {}
+        });
+        if (!response.ok) throw new Error(String(response.status));
+        const data = await response.json();
+        if (!data.ok || !Array.isArray(data.items)) throw new Error('Invalid search response');
+        results.set(source, data.items);
+      } catch {
+        failed.add(source);
+      } finally {
+        clearTimeout(timer);
+        request.signal.removeEventListener('abort', stop);
+      }
+      if (!request.signal.aborted) updateResults();
+    }));
   }
 
   function showLibrary(nav) {
     cancelFeed();
+    feedView = { nav };
     currentNav = nav;
     activePlaylistViewId = null;
     hideSearchFilters();
@@ -1660,6 +1982,14 @@
     });
     refreshSidebarCounts();
 
+    if (nav === 'shorts') {
+      searchInput.value = '';
+      lastSearchQuery = '';
+      searchFilters = { upload:'', type:'', duration:'', sort:'' };
+      document.querySelectorAll('#catChips .chip').forEach(c => c.classList.toggle('active', c.dataset.cat === 'all'));
+      loadTrending('all', { shorts:true });
+      return;
+    }
     if (nav === 'home') { loadTrending(currentCat, { forceFresh: true }); return; }
     if (nav === 'playlists') { renderPlaylistsOverview(); return; }
     if (nav === 'subs') { renderSubscriptionsView(); return; }
@@ -1826,6 +2156,8 @@
     if (e && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button === 1)) return;
     if (e) e.preventDefault();
     searchInput.value = '';
+    previousSource = null;
+    if (searchProvider) searchProvider.value = 'all';
     lastSearchQuery = '';
     searchFilters = { upload: '', type: '', duration: '', sort: '' };
     currentCat = 'all';
@@ -1849,20 +2181,16 @@
 
   if (searchProvider) {
     searchProvider.addEventListener('change', () => {
+      previousSource = null;
+      if (searchProvider.value === 'all') searchFilters = { upload: '', type: '', duration: '', sort: '' };
       const q = (searchInput.value || '').trim();
       if (q) runSearch(q, false);
-      else if (searchProvider.value === 'bilibili') {
-        document.querySelectorAll('#catChips .chip').forEach((c) => c.classList.toggle('active', c.getAttribute('data-cat') === 'bilibili'));
-        loadTrending('bilibili');
-      } else if (currentCat === 'bilibili') {
-        document.querySelectorAll('#catChips .chip').forEach((c) => c.classList.toggle('active', c.getAttribute('data-cat') === 'all'));
-        loadTrending('all');
-      }
     });
   }
 
   searchForm.addEventListener('submit', (e) => { e.preventDefault(); runSearch(searchInput.value); });
   searchInput.addEventListener('focus', showSearchDropdown);
+  searchInput.addEventListener('input', restoreSearchSource);
   searchInput.addEventListener('input', showSearchDropdown);
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.search-wrap')) searchDrop.classList.remove('open');
@@ -1880,28 +2208,50 @@
     btn.addEventListener('click', () => showLibrary(btn.getAttribute('data-nav')));
   });
 
-  btnBackFeed.addEventListener('click', enterMiniPip);
+  btnBackFeed.addEventListener('click', () => enterMiniPip());
   btnMiniPip.addEventListener('click', () => (isMiniPip ? exitMiniPip() : enterMiniPip()));
-  $('miniExpand').addEventListener('click', exitMiniPip);
+  $('miniExpand').addEventListener('click', () => exitMiniPip());
   $('miniClose').addEventListener('click', closeWatchStage);
   $('miniPrev').addEventListener('click', playPrevVideo);
   $('miniNext').addEventListener('click', playNextVideo);
   btnTheater.addEventListener('click', () => watchStage.classList.toggle('theater'));
 
   if (btnSwitchSource) {
-    btnSwitchSource.addEventListener('click', () => {
-      if (!currentVideo) return;
-      if (currentPlayerMode === 'direct') {
+    btnSwitchSource.addEventListener('click', async () => {
+      if (!currentVideo || embedRestricted || isBiliId(currentVideo.id)) return;
+      if (currentPlayerMode !== 'embed') {
         mountEmbedPlayer(currentVideo.id, currentVideo.title);
-        showToast('▶ Đã chuyển sang Trình nhúng YouTube Sạch');
-      } else if (currentStreams && currentStreams.ok) {
-        if (mountDirectHtml5Player(currentStreams, 720, 0)) {
-          showToast('⚡ Đã chuyển sang Luồng trực tiếp HTML5 (Không quảng cáo)');
-        } else {
-          showToast('Video này chưa có luồng trực tiếp phù hợp.');
+        return;
+      }
+      const request = videoRequest;
+      const controller = new AbortController();
+      const stop = () => controller.abort();
+      request.signal.addEventListener('abort', stop, { once:true });
+      const timer = setTimeout(stop, 12000);
+      btnSwitchSource.disabled = true;
+      btnSwitchSource.textContent = 'Đang kiểm tra…';
+      try {
+        const r = await fetch(`/api/video?part=streams&id=${encodeURIComponent(currentVideo.id)}`, {signal:controller.signal});
+        const { streams } = await r.json();
+        if (request.signal.aborted || embedRestricted) return;
+        if (streams?.playableInEmbed === false) {
+          playbackError('Chủ kênh không cho phép phát nhúng.', true);
+          return;
         }
-      } else {
-        showToast('Đang tải luồng trực tiếp, vui lòng thử lại sau giây lát…');
+        if (!streams?.ok || !mountDirectHtml5Player(streams, 720, 0)) {
+          showToast('Không có nguồn thay thế. Bạn có thể mở trên YouTube.');
+          return;
+        }
+        currentStreams = streams;
+      } catch {
+        if (!request.signal.aborted) showToast('Không tải được nguồn thay thế.');
+      } finally {
+        clearTimeout(timer);
+        request.signal.removeEventListener('abort', stop);
+        if (!request.signal.aborted) {
+          btnSwitchSource.disabled = false;
+          if (currentPlayerMode === 'embed') btnSwitchSource.textContent = 'Đổi nguồn phát';
+        }
       }
     });
   }
@@ -1977,7 +2327,7 @@
   watchAuthor.addEventListener('click', () => {
     if (!currentVideo) return;
     if (isBiliId(currentVideo.id)) {
-      if (searchProvider) searchProvider.value = 'bilibili';
+      selectAuthorSource();
       const q = currentVideo.author || 'anime';
       searchInput.value = q;
       runSearch(q, false);
@@ -2247,6 +2597,464 @@
     showToast('✓ Đã lưu cấu hình Server phát.');
   });
 
+  // ===== Trình xem Shorts dọc (web v21) =====
+  // Một Shorts mỗi màn hình: lăn chuột, vuốt hoặc phím ↑/↓ để chuyển, bấm vào video để dừng/phát.
+  // Lớp phủ trong suốt nằm trên iframe để bánh xe chuột không bị YouTube nuốt mất.
+  let afterShortsClose = null;
+  const shortsViewer = (() => {
+    const root = document.createElement('div');
+    root.id = 'shortsViewer';
+    root.className = 'shorts-viewer';
+    root.hidden = true;
+    root.setAttribute('role', 'dialog');
+    root.setAttribute('aria-modal', 'true');
+    root.setAttribute('aria-label', 'Trình xem Shorts');
+    root.innerHTML = `
+      <div class="sv-top">
+        <button type="button" class="sv-icon-btn sv-close" aria-label="Quay lại danh sách" title="Quay lại (Esc)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5" /></svg>
+        </button>
+        <span class="sv-brand"><svg width="15" height="17" viewBox="0 0 16 18" aria-hidden="true"><rect x="2" width="12" height="18" rx="4" fill="#ff365b"/><path d="M6 5.5v7l5-3.5z" fill="white"/></svg> Shorts</span>
+        <span class="sv-count" aria-live="polite"></span>
+      </div>
+      <div class="sv-stage">
+        <div class="sv-column">
+          <div class="sv-card">
+            <img class="sv-poster" alt="" referrerpolicy="no-referrer" />
+            <div class="sv-frame"></div>
+            <div class="sv-touch" aria-hidden="true"></div>
+            <div class="sv-state" aria-hidden="true"></div>
+            <div class="sv-error" role="alert" hidden>
+              <strong>Shorts này không phát được trong BiiPod</strong>
+              <span>Chủ kênh có thể đã tắt phát nhúng.</span>
+              <div><a class="btn primary sv-err-open" target="_blank" rel="noopener noreferrer">Mở YouTube ↗</a>
+              <button type="button" class="btn ghost sv-err-next">Shorts tiếp theo</button></div>
+            </div>
+            <div class="sv-topctl">
+              <button type="button" class="sv-icon-btn sv-play" aria-label="Tạm dừng" title="Phát / Dừng (K)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-pause" d="M8 5v14M16 5v14" /><path class="i-play" d="M8 5.5v13l10-6.5z" /></svg>
+              </button>
+              <button type="button" class="sv-icon-btn sv-mute" aria-label="Tắt tiếng" title="Bật / tắt tiếng (M)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" /><path class="i-wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" /><path class="i-x" d="m16 9.5 5 5m0-5-5 5" /></svg>
+              </button>
+            </div>
+            <div class="sv-info">
+              <button type="button" class="sv-channel">
+                <img class="sv-avatar" alt="" referrerpolicy="no-referrer" />
+                <span class="sv-author"></span>
+              </button>
+              <div class="sv-title"></div>
+              <div class="sv-meta"></div>
+            </div>
+            <div class="sv-progress" aria-hidden="true"><i></i></div>
+          </div>
+          <div class="sv-actions">
+            <button type="button" class="sv-act sv-like" aria-pressed="false"><span class="sv-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10v10H4V10zm0 0 4.5-7c1.6 0 2.5 1.2 2.1 2.8L13 9h5.6a2 2 0 0 1 2 2.4l-1.4 7A2 2 0 0 1 17.2 20H7" /></svg></span><span class="sv-act-lb">Thích</span></button>
+            <button type="button" class="sv-act sv-later" aria-pressed="false"><span class="sv-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg></span><span class="sv-act-lb">Xem sau</span></button>
+            <button type="button" class="sv-act sv-share"><span class="sv-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5l7 6.5-7 6.5v-4c-5 0-8.5 1.5-11 5 1-5.5 4-10 11-10.5z" /></svg></span><span class="sv-act-lb">Chia sẻ</span></button>
+            <button type="button" class="sv-act sv-full"><span class="sv-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5" /><path d="M10 9.5v5l4.5-2.5z" /></svg></span><span class="sv-act-lb">Xem thường</span></button>
+            <a class="sv-act sv-open" target="_blank" rel="noopener noreferrer"><span class="sv-act-ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg></span><span class="sv-act-lb">YouTube</span></a>
+          </div>
+        </div>
+        <div class="sv-nav">
+          <button type="button" class="sv-icon-btn sv-prev" aria-label="Shorts trước" title="Shorts trước (↑)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7" /></svg></button>
+          <button type="button" class="sv-icon-btn sv-next" aria-label="Shorts tiếp theo" title="Shorts tiếp theo (↓)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 9 7 7 7-7" /></svg></button>
+        </div>
+      </div>
+      <div class="sv-hint" aria-hidden="true">Lăn chuột, vuốt hoặc bấm ↑ ↓ để chuyển Shorts</div>`;
+    document.body.appendChild(root);
+
+    const q = (sel) => root.querySelector(sel);
+    const card = q('.sv-card');
+    const frame = q('.sv-frame');
+    const poster = q('.sv-poster');
+    const stateEl = q('.sv-state');
+    const bar = q('.sv-progress i');
+    const btnPrev = q('.sv-prev');
+    const btnNext = q('.sv-next');
+    const btnPlay = q('.sv-play');
+    const btnMute = q('.sv-mute');
+    const btnLikeS = q('.sv-like');
+    const btnLaterS = q('.sv-later');
+    const countEl = q('.sv-count');
+    const hint = q('.sv-hint');
+
+    let list = [];
+    let index = -1;
+    let open = false;
+    let paused = false;
+    let muted = false;
+    let navLockUntil = 0;
+    let wheelSum = 0;
+    let wheelTimer = null;
+    let loadingMore = false;
+    let canLoadMore = null;
+    let iframe = null;
+    let stateTimer = null;
+    let errorStreak = 0;
+    let skipTimer = null;
+    const errorBox = q('.sv-error');
+
+    const current = () => list[index];
+
+    function send(func, args = []) {
+      iframe?.contentWindow?.postMessage(JSON.stringify({ event:'command', func, args }), embedOrigin);
+    }
+
+    function flashState(kind) {
+      clearTimeout(stateTimer);
+      stateEl.dataset.kind = kind;
+      stateEl.classList.add('show');
+      stateTimer = setTimeout(() => stateEl.classList.remove('show'), 650);
+    }
+
+    function syncControls() {
+      root.classList.toggle('is-paused', paused);
+      root.classList.toggle('is-muted', muted);
+      btnPlay.setAttribute('aria-label', paused ? 'Phát' : 'Tạm dừng');
+      btnMute.setAttribute('aria-label', muted ? 'Bật tiếng' : 'Tắt tiếng');
+    }
+
+    function syncLibButtons() {
+      const v = current();
+      if (!v) return;
+      const lib = loadLib();
+      const liked = lib.liked.some((x) => x.id === v.id);
+      const later = lib.later.some((x) => x.id === v.id);
+      btnLikeS.classList.toggle('on', liked);
+      btnLikeS.setAttribute('aria-pressed', String(liked));
+      btnLaterS.classList.toggle('on', later);
+      btnLaterS.setAttribute('aria-pressed', String(later));
+    }
+
+    function mountFrame(v) {
+      const origin = encodeURIComponent(window.location.origin);
+      const id = encodeURIComponent(v.id);
+      frame.innerHTML = `<iframe
+        src="${embedOrigin}/embed/${id}?autoplay=1&controls=0&loop=1&playlist=${id}&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&disablekb=1&fs=0&enablejsapi=1${muted ? '&mute=1' : ''}&origin=${origin}"
+        title="${escapeHtml(v.title || 'YouTube Shorts')}"
+        allow="autoplay; encrypted-media; picture-in-picture; clipboard-write"
+        referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
+      iframe = frame.querySelector('iframe');
+      card.classList.remove('ready');
+      iframe.addEventListener('load', () => {
+        iframe.contentWindow?.postMessage(JSON.stringify({ event:'listening', id:'shorts' }), embedOrigin);
+        send('addEventListener', ['onStateChange']);
+        send('addEventListener', ['onError']);
+      });
+    }
+
+    function render(direction) {
+      const v = current();
+      if (!v) return;
+      paused = false;
+      clearTimeout(skipTimer);
+      errorBox.hidden = true;
+      bar.style.width = '0%';
+      poster.src = v.thumb || `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`;
+      q('.sv-author').textContent = v.author ? (v.author.startsWith('@') ? v.author : '@' + v.author) : 'YouTube';
+      const avatar = q('.sv-avatar');
+      avatar.hidden = !v.channelAvatar;
+      if (v.channelAvatar) avatar.src = v.channelAvatar;
+      q('.sv-title').textContent = v.title || '';
+      q('.sv-meta').textContent = [v.views, v.published].filter(Boolean).join(' · ');
+      q('.sv-open').href = `https://www.youtube.com/shorts/${encodeURIComponent(v.id)}`;
+      countEl.textContent = `${index + 1} / ${list.length}${canLoadMore ? '+' : ''}`;
+      btnPrev.disabled = index <= 0;
+      btnNext.disabled = index >= list.length - 1 && !canLoadMore;
+      card.classList.remove('enter-up', 'enter-down');
+      if (direction) {
+        void card.offsetWidth; // khởi động lại hiệu ứng trượt
+        card.classList.add(direction > 0 ? 'enter-up' : 'enter-down');
+      }
+      syncControls();
+      syncLibButtons();
+      mountFrame(v);
+      document.title = `${v.title || 'Shorts'} — BiiPod`;
+      try {
+        const url = new URL(location.href);
+        url.searchParams.set('v', v.id);
+        history.replaceState({ page:'shorts', id:v.id }, '', url);
+      } catch (_) {}
+      const lib = loadLib();
+      lib.history = [Object.assign({}, v, { isShort:true }), ...lib.history.filter((x) => x.id !== v.id)].slice(0, 100);
+      saveLib(lib);
+      // Tải sẵn ảnh bìa hai Shorts kế tiếp để chuyển mượt.
+      for (const next of list.slice(index + 1, index + 3)) {
+        const img = new Image();
+        img.referrerPolicy = 'no-referrer';
+        img.src = next.thumb || `https://i.ytimg.com/vi/${next.id}/hqdefault.jpg`;
+      }
+      if (index >= list.length - 3) loadMore();
+    }
+
+    async function loadMore() {
+      if (loadingMore || !canLoadMore) return;
+      loadingMore = true;
+      try {
+        const added = await canLoadMore();
+        if (added && added.length) {
+          const seen = new Set(list.map((x) => x.id));
+          list.push(...added.filter((x) => !seen.has(x.id)));
+        } else {
+          canLoadMore = null;
+        }
+      } catch (_) {
+        canLoadMore = null;
+      } finally {
+        loadingMore = false;
+        if (open && current()) {
+          countEl.textContent = `${index + 1} / ${list.length}${canLoadMore ? '+' : ''}`;
+          btnNext.disabled = index >= list.length - 1 && !canLoadMore;
+        }
+      }
+    }
+
+    function go(step) {
+      if (!open) return false;
+      const target = index + step;
+      if (target < 0) { flashState('top'); return false; }
+      if (target >= list.length) {
+        if (canLoadMore) {
+          loadMore().then(() => { if (open && index + step < list.length) go(step); });
+          flashState('loading');
+        } else {
+          flashState('end');
+          showToast('Đã xem hết Shorts trong danh sách này.');
+        }
+        return false;
+      }
+      index = target;
+      navLockUntil = Date.now() + 480;
+      render(step);
+      return true;
+    }
+
+    function togglePlay() {
+      paused = !paused;
+      send(paused ? 'pauseVideo' : 'playVideo');
+      flashState(paused ? 'pause' : 'play');
+      syncControls();
+    }
+
+    function toggleMute() {
+      muted = !muted;
+      send(muted ? 'mute' : 'unMute');
+      syncControls();
+    }
+
+    function toggleLib(key, onMsg, offMsg) {
+      const v = current();
+      if (!v) return;
+      const lib = loadLib();
+      const exists = lib[key].some((x) => x.id === v.id);
+      lib[key] = exists ? lib[key].filter((x) => x.id !== v.id) : [Object.assign({}, v, { isShort:true }), ...lib[key]];
+      saveLib(lib);
+      syncLibButtons();
+      showToast(exists ? offMsg : onMsg);
+    }
+
+    function openAt(items, startId, more) {
+      list = items.slice();
+      index = Math.max(0, list.findIndex((x) => x.id === startId));
+      canLoadMore = more || null;
+      open = true;
+      paused = false;
+      root.hidden = false;
+      document.documentElement.classList.add('shorts-open');
+      (window.requestAnimationFrame ? requestAnimationFrame : (fn) => setTimeout(fn, 16))(() => root.classList.add('visible'));
+      hint.classList.add('show');
+      setTimeout(() => hint.classList.remove('show'), 3200);
+      render(0);
+      q('.sv-touch').focus({ preventScroll:true });
+    }
+
+    function close() {
+      if (!open) return;
+      open = false;
+      clearTimeout(skipTimer);
+      errorStreak = 0;
+      frame.innerHTML = '';
+      iframe = null;
+      root.classList.remove('visible');
+      root.hidden = true;
+      document.documentElement.classList.remove('shorts-open');
+      document.title = 'BiiPod — Xem video trực tuyến không quảng cáo · Đa nền tảng';
+    }
+
+    // Bánh xe chuột: gộp các nhịp nhỏ của touchpad thành một lần chuyển, khóa ngắn sau mỗi lần.
+    root.addEventListener('wheel', (e) => {
+      if (!open) return;
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? 400 : 1;
+      if (Date.now() < navLockUntil) {
+        // Quán tính touchpad (nhịp nhỏ dồn dập) kéo dài khóa; nấc chuột thật thì không.
+        if (Math.abs(e.deltaY * unit) < 50) navLockUntil = Math.max(navLockUntil, Date.now() + 160);
+        wheelSum = 0;
+        return;
+      }
+      wheelSum += e.deltaY * unit;
+      clearTimeout(wheelTimer);
+      wheelTimer = setTimeout(() => { wheelSum = 0; }, 180);
+      if (Math.abs(wheelSum) >= 50) {
+        const step = wheelSum > 0 ? 1 : -1;
+        wheelSum = 0;
+        go(step);
+      }
+    }, { passive:false });
+
+    // Vuốt trên màn hình cảm ứng.
+    let touchY = null, touchX = null, touchT = 0;
+    root.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) return;
+      touchY = e.touches[0].clientY;
+      touchX = e.touches[0].clientX;
+      touchT = Date.now();
+    }, { passive:true });
+    root.addEventListener('touchmove', (e) => { if (open && touchY !== null) e.preventDefault(); }, { passive:false });
+    root.addEventListener('touchend', (e) => {
+      if (touchY === null) return;
+      const t = e.changedTouches[0];
+      const dy = t.clientY - touchY;
+      const dx = t.clientX - touchX;
+      const quick = Date.now() - touchT < 600;
+      touchY = null;
+      if (Math.abs(dy) > 60 && Math.abs(dy) > Math.abs(dx) * 1.3 && (quick || Math.abs(dy) > 140)) {
+        go(dy < 0 ? 1 : -1);
+      }
+    });
+
+    // Bấm vào video để dừng / phát như YouTube Shorts.
+    q('.sv-touch').addEventListener('click', togglePlay);
+    q('.sv-touch').tabIndex = -1;
+    btnPlay.addEventListener('click', togglePlay);
+    btnMute.addEventListener('click', toggleMute);
+    btnPrev.addEventListener('click', () => go(-1));
+    q('.sv-err-next').addEventListener('click', () => go(1));
+    btnNext.addEventListener('click', () => go(1));
+    q('.sv-close').addEventListener('click', () => closeShortsViewer());
+    btnLikeS.addEventListener('click', () => toggleLib('liked', '❤️ Đã thêm vào Video đã thích', 'Đã bỏ thích'));
+    btnLaterS.addEventListener('click', () => toggleLib('later', '📌 Đã lưu vào Xem sau', 'Đã xóa khỏi Xem sau'));
+    q('.sv-share').addEventListener('click', async () => {
+      const v = current();
+      if (!v) return;
+      const url = getVideoShareUrl({ id:v.id });
+      try {
+        if (navigator.share && matchMedia('(pointer:coarse)').matches) await navigator.share({ title:v.title, url });
+        else { await navigator.clipboard.writeText(url); showToast('🔗 Đã sao chép liên kết Shorts'); }
+      } catch (_) {}
+    });
+    q('.sv-full').addEventListener('click', () => {
+      const v = current();
+      if (!v) return;
+      close();
+      try {
+        history.replaceState({ page:'watch', id:v.id, isShort:true, fromFeed:true }, '', location.href);
+      } catch (_) {}
+      openVideo(Object.assign({}, v, { isShort:true }), { keepQueue:false, fromHistory:true });
+    });
+    q('.sv-channel').addEventListener('click', () => {
+      const v = current();
+      if (!v || (!v.channelId && !v.author)) return;
+      closeShortsViewer(() => openChannel(v.channelId || '', v.author || '', 'shorts'));
+    });
+
+    // Sự kiện từ iframe YouTube: tiến trình, trạng thái, lỗi.
+    window.addEventListener('message', (ev) => {
+      if (!open || !iframe || ev.source !== iframe.contentWindow ||
+          !['https://www.youtube-nocookie.com', 'https://www.youtube.com'].includes(ev.origin)) return;
+      let data;
+      try { data = typeof ev.data === 'string' ? JSON.parse(ev.data) : ev.data; } catch { return; }
+      const info = data?.info;
+      if ((data?.event === 'infoDelivery' || data?.event === 'initialDelivery') && info && typeof info === 'object') {
+        if (info.playerState === 1) {
+          errorStreak = 0;
+          card.classList.add('ready');
+          if (paused) { paused = false; syncControls(); }
+        }
+        if (info.playerState === 2 && !paused) { paused = true; syncControls(); }
+        if (typeof info.muted === 'boolean' && info.muted !== muted) { muted = info.muted; syncControls(); }
+        const dur = Number(info.duration || iframe.dataset.duration || 0);
+        if (info.duration) iframe.dataset.duration = info.duration;
+        if (dur > 0 && typeof info.currentTime === 'number') {
+          bar.style.width = Math.min(100, (info.currentTime / dur) * 100) + '%';
+        }
+      } else if (data?.event === 'onError') {
+        // Bỏ qua tự động một lần; lỗi liên tiếp thì dừng lại cho người xem chọn (tránh lướt mất cả danh sách).
+        errorStreak += 1;
+        frame.innerHTML = '';
+        iframe = null;
+        card.classList.remove('ready');
+        errorBox.querySelector('.sv-err-open').href = q('.sv-open').href;
+        errorBox.hidden = false;
+        if (errorStreak === 1 && index < list.length - 1) {
+          showToast('Shorts này không phát được, đang chuyển sang video kế tiếp…');
+          const at = index;
+          skipTimer = setTimeout(() => { if (open && index === at) go(1); }, 1200);
+        }
+      }
+    });
+
+    return {
+      openAt, close, go, togglePlay, toggleMute,
+      isOpen: () => open
+    };
+  })();
+
+  function shortsFromGrid() {
+    return [...videoGrid.querySelectorAll('.short-card')]
+      .map((card) => card._bpVideo)
+      .filter((v) => v && !v.isPlaylist && !(v.source === 'bilibili' || isBiliId(v.id)));
+  }
+
+  function openShortsViewer(startVideo) {
+    const items = shortsFromGrid();
+    if (!items.some((x) => x.id === startVideo.id)) items.unshift(startVideo);
+    if (watchStage.classList.contains('open')) closeWatchStage();
+    // Đang ở mục Shorts: tự tải thêm như cuộn vô tận.
+    const more = feedView?.shorts && !isSearchMode
+      ? async () => {
+          const before = new Set(shortsFromGrid().map((x) => x.id));
+          await loadTrending(currentCat, { shorts:true, append:true });
+          return shortsFromGrid().filter((x) => !before.has(x.id));
+        }
+      : null;
+    try {
+      const url = new URL(location.href);
+      url.searchParams.delete('v');
+      history.replaceState({ page:'feed', y:window.scrollY, view:feedView, filters:searchFilters }, '', url);
+      url.searchParams.set('v', startVideo.id);
+      history.pushState({ page:'shorts', id:startVideo.id }, '', url);
+    } catch (_) {}
+    shortsViewer.openAt(items, startVideo.id, more);
+  }
+
+  // Phím tắt riêng khi đang xem Shorts (bắt ở window để chạy trước bộ phím của trình phát thường).
+  window.addEventListener('keydown', (e) => {
+    if (!shortsViewer.isOpen()) return;
+    const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+    const handled = () => { e.preventDefault(); e.stopPropagation(); };
+    if (e.key === 'ArrowDown' || e.key === 'PageDown') { handled(); shortsViewer.go(1); }
+    else if (e.key === 'ArrowUp' || e.key === 'PageUp') { handled(); shortsViewer.go(-1); }
+    else if (e.key === ' ' || e.key === 'k' || e.key === 'K') { handled(); shortsViewer.togglePlay(); }
+    else if (e.key === 'm' || e.key === 'M') { handled(); shortsViewer.toggleMute(); }
+    else if (e.key === 'Escape') { handled(); closeShortsViewer(); }
+    else if (['ArrowLeft', 'ArrowRight', '/', 'i', 'I', 't', 'T', 'f', 'F', 'j', 'J', 'l', 'L'].includes(e.key)) handled();
+  }, true);
+
+  // Đóng qua history.back() để nút Back của trình duyệt và nút ← trong Shorts cùng một đường.
+  function closeShortsViewer(after) {
+    if (!shortsViewer.isOpen()) return;
+    if (history.state?.page === 'shorts') {
+      afterShortsClose = after || null;
+      history.back();
+    } else {
+      shortsViewer.close();
+      if (after) after();
+    }
+  }
+
   // Phím tắt chuẩn YouTube (capture=true để chặn Firefox <video> biến phím Lên/Xuống thành tua video!)
   document.addEventListener('keydown', (e) => {
     const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
@@ -2351,10 +3159,12 @@
   const initList = extractPlaylistId(params.get('list') || '');
   const initCh = (params.get('c') || '').trim();
   const initQ = params.get('q') || '';
-  if (initList && !initV) {
+  if (history.state?.page === 'feed' && !initV) {
+    restoreFeed(history.state);
+  } else if (initList && !initV) {
     importYoutubePlaylist(initList, '');
   } else if (initV) {
-    openVideo(initV, { keepQueue: false });
+    openVideo(initV, { keepQueue: false, fromHistory:true });
   } else if (initCh) {
     openChannel(initCh, '', 'all');
   } else if (initQ) {

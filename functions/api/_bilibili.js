@@ -234,16 +234,18 @@ export async function biliSearch(keyword, limit = 28, cookie = '') {
   if (!clean) return [];
   let obj = await biliGet('/web/v2/search_v2', { keyword: clean, pn: 1, ps: limit }, cookie);
   if (!obj) obj = await biliGet('/web/v2/search_result', { keyword: clean, pn: 1, ps: limit }, cookie);
-  if (!obj) return [];
+  if (!obj) throw new Error('Bilibili không phản hồi hợp lệ');
   return collectBiliItems(obj.data || obj, limit);
 }
 
 export async function biliHome(nonce = '', excludeSet = new Set(), limit = 28, cookie = '') {
   const kws = pickKeywords(nonce, 3);
-  const lists = await Promise.all([
-    biliGet('/web/v2/home/timeline', {}, cookie).then((o) => (o ? collectBiliItems(o.data || o, 18) : [])).catch(() => []),
-    ...kws.map((kw) => biliSearch(kw, 12, cookie).catch(() => []))
+  const responses = await Promise.allSettled([
+    biliGet('/web/v2/home/timeline', {}, cookie).then((o) => (o ? collectBiliItems(o.data || o, 18) : null)),
+    ...kws.map((kw) => biliSearch(kw, 12, cookie))
   ]);
+  const lists = responses.filter(r => r.status === 'fulfilled' && r.value).map(r => r.value);
+  if (!lists.length) throw new Error('Không tải được đề xuất Bilibili');
 
   const out = [];
   const seen = new Set(excludeSet);
@@ -315,9 +317,12 @@ async function resolveSeasonEpisodes(seasonId, cookie = '') {
   return eps;
 }
 
-export async function fetchBiliVideo(biliId, cookie = '') {
+export async function fetchBiliVideo(biliId, cookie = '', includeRelated = true, part = '') {
   const cleanCookie = normalizeBiliCookie(cookie);
   const params = { qn: cleanCookie ? '112' : '80', type: '0', device: 'wap', tf: '0' };
+  const onlyPlay = part === 'play';
+  const onlyDetails = part === 'details';
+  let playRequest;
   let episodes = [];
   let resolvedTitle = '';
   let resolvedAuthor = 'Bilibili';
@@ -327,8 +332,8 @@ export async function fetchBiliVideo(biliId, cookie = '') {
   if (biliId.startsWith('bili_v_')) {
     const aid = biliId.slice('bili_v_'.length);
     params.aid = aid;
-    // Lấy metadata UGC song song nếu có
-    const detail = await biliGet('/web/v2/ugc/detail', { aid }, cleanCookie).catch(() => null);
+    if (!onlyDetails) playRequest = biliGet('/web/playurl', params, cleanCookie).catch(() => null);
+    const detail = onlyPlay ? null : await biliGet('/web/v2/ugc/detail', { aid }, cleanCookie).catch(() => null);
     const d = detail?.data || {};
     if (d.title) resolvedTitle = cleanHtml(d.title);
     if (d.author?.name || d.author_name) resolvedAuthor = cleanHtml(d.author?.name || d.author_name);
@@ -338,7 +343,8 @@ export async function fetchBiliVideo(biliId, cookie = '') {
     const parts = biliId.slice('bili_p_'.length).split('_');
     const seasonId = parts[0] || '';
     let epId = parts[1] || '';
-    if (seasonId) {
+    if (epId && !onlyDetails) playRequest = biliGet('/web/playurl', { ...params, ep_id: epId }, cleanCookie).catch(() => null);
+    if (seasonId && (!onlyPlay || !epId)) {
       episodes = await resolveSeasonEpisodes(seasonId, cleanCookie).catch(() => []);
       if (!epId && episodes.length) {
         epId = episodes[0].epId;
@@ -363,9 +369,17 @@ export async function fetchBiliVideo(biliId, cookie = '') {
     return { ok: false, error: 'Mã video Bilibili không hợp lệ.' };
   }
 
+  if (onlyDetails) {
+    return {
+      ok: true,
+      video: { id: biliId, title: resolvedTitle, author: resolvedAuthor, description: resolvedDesc, thumb: resolvedThumb },
+      related: episodes.length > 1 ? episodes : []
+    };
+  }
+
   const [puObj, related] = await Promise.all([
-    biliGet('/web/playurl', params, cleanCookie).catch(() => null),
-    biliHome(biliId, new Set([biliId]), 16, cleanCookie).catch(() => [])
+    playRequest || biliGet('/web/playurl', params, cleanCookie).catch(() => null),
+    includeRelated && episodes.length < 2 ? biliHome(biliId, new Set([biliId]), 16, cleanCookie).catch(() => []) : []
   ]);
 
   const playurl = puObj?.data?.playurl;

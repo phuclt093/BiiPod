@@ -1,4 +1,4 @@
-const CACHE_NAME = 'biipod-shell-v12';
+const CACHE_NAME = 'biipod-shell-v21';
 const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/icon.svg', '/download.html'];
 
 self.addEventListener('install', (e) => {
@@ -15,6 +15,7 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin || e.request.headers.has("Range")) return;
   if (url.pathname.startsWith('/api/') || url.pathname.endsWith('.apk') || url.pathname.endsWith('update.json')) {
     return;
   }

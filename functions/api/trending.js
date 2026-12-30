@@ -1,5 +1,6 @@
 import {
   callInnertube,
+  extractShorts,
   encodeYoutubeSearchParams,
   extractChannelId,
   extractVideoId,
@@ -7,6 +8,13 @@ import {
   jsonResponse
 } from './_innertube.js';
 import { biliHome } from './_bilibili.js';
+
+async function availableLists(tasks) {
+  const responses = await Promise.allSettled(tasks);
+  const lists = responses.filter(r => r.status === 'fulfilled').map(r => r.value);
+  if (!lists.length) throw new Error('Không tải được đề xuất YouTube');
+  return lists;
+}
 
 const CATEGORY_POOLS = {
   all: [
@@ -163,18 +171,14 @@ export async function onRequestGet(context) {
       const queries = pickFrom(pool, seedNum, 2);
       const sp = encodeYoutubeSearchParams({ upload, type, duration, sort });
 
-      const lists = await Promise.all(
-        queries.map(async (q) => {
-          try {
-            const payload = { query: q };
-            if (sp) payload.params = sp;
-            const d = await callInnertube('search', payload);
-            return extractVideosFromInnertube(d, 18);
-          } catch (_) {
-            return [];
-          }
-        })
-      );
+      const lists = await availableLists(queries.map(async query => {
+        const payload = { query };
+        if (sp) payload.params = sp;
+        const data = await callInnertube('search', payload);
+        if (type === 'shorts') return extractShorts(data, 18);
+        const results = extractVideosFromInnertube(data, 18);
+        return type === 'live' ? results.filter(item => item.isLive) : results;
+      }));
 
       const items = [];
       const seen = new Set(excludeSet);
@@ -214,7 +218,6 @@ export async function onRequestGet(context) {
         tasks.push(
           callInnertube('next', { videoId: vid })
             .then((d) => extractVideosFromInnertube(d, 12).filter((x) => !x.isPlaylist && !x.isChannel))
-            .catch(() => [])
         );
       }
       for (const cid of pickFrom(channelSeeds, seedNum + 13, 1)) {
@@ -222,7 +225,6 @@ export async function onRequestGet(context) {
         tasks.push(
           callInnertube('browse', { browseId: 'VLUU' + cid.slice(2) })
             .then((d) => extractVideosFromInnertube(d, 6).filter((x) => !x.isPlaylist && !x.isChannel))
-            .catch(() => [])
         );
       }
       if (topicHint) {
@@ -230,7 +232,6 @@ export async function onRequestGet(context) {
         tasks.push(
           callInnertube('search', { query: topicHint, params: spFreshMonth })
             .then((d) => extractVideosFromInnertube(d, 10).filter((x) => !x.isChannel))
-            .catch(() => [])
         );
       }
     }
@@ -242,11 +243,10 @@ export async function onRequestGet(context) {
       tasks.push(
         callInnertube('search', { query: q, params: spUse })
           .then((d) => extractVideosFromInnertube(d, 14).filter((x) => !x.isChannel))
-          .catch(() => [])
       );
     }
 
-    const buckets = await Promise.all(tasks);
+    const buckets = await availableLists(tasks);
 
     // Trộn xen kẽ (interleave) để cân bằng giữa đề xuất cá nhân + khám phá mới, lọc bỏ video đã xem
     const merged = [];

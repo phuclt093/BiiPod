@@ -54,7 +54,7 @@ export function extractPlaylistId(raw) {
 export function encodeYoutubeSearchParams({ upload = '', type = '', duration = '', sort = '' } = {}) {
   const sortMap = { rating: 1, date: 2, views: 3 };
   const uploadMap = { hour: 1, today: 2, week: 3, month: 4, year: 5 };
-  const typeMap = { video: 1, channel: 2, playlist: 3, movie: 4 };
+  const typeMap = { video: 1, channel: 2, playlist: 3, movie: 4, shorts: 9 };
   const durMap = { short: 1, long: 2, medium: 3 };
 
   const bytes = [];
@@ -70,7 +70,7 @@ export function encodeYoutubeSearchParams({ upload = '', type = '', duration = '
   } else if (typeMap[type]) {
     sub.push(0x10, typeMap[type]);
   }
-  if (durMap[duration]) sub.push(0x18, durMap[duration]);
+  if (type !== 'shorts' && durMap[duration]) sub.push(0x18, durMap[duration]);
 
   if (sub.length > 0) {
     bytes.push(0x12, sub.length, ...sub);
@@ -279,8 +279,67 @@ export function extractVideosFromInnertube(root, limit = 24) {
   return out;
 }
 
+// Trang kết quả công khai dùng cùng tham số sp và cấu trúc kết quả tìm kiếm.
+async function publicSearch({query, params}) {
+  const qs = new URLSearchParams({search_query: query, hl: 'vi', gl: 'VN'});
+  if (params) qs.set('sp', params);
+  const data = await publicYoutubeData('https://www.youtube.com/results?' + qs);
+  if (!data.contents?.twoColumnSearchResultsRenderer?.primaryContents) {
+    throw new Error('Thiếu danh sách kết quả YouTube');
+  }
+  return data.contents.twoColumnSearchResultsRenderer.primaryContents;
+}
+
+export async function publicYoutubeData(url) {
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(6500)
+  });
+  if (!response.ok) throw new Error('YouTube HTTP ' + response.status);
+  const html = await response.text();
+  const match = html.match(/var ytInitialData\s*=\s*(\{.*?\});\s*<\/script>/s);
+  if (!match) throw new Error('Thiếu dữ liệu tìm kiếm YouTube');
+  return JSON.parse(match[1]);
+}
+
+// Shorts có thẻ riêng. Không suy đoán từ thời lượng hoặc hashtag.
+export function extractShorts(root, limit = 30) {
+  const items = new Map();
+  function visit(node) {
+    if (!node || typeof node !== 'object' || items.size >= limit) return;
+    const card = node.shortsLockupViewModel || node.reelItemRenderer;
+    if (!card) {
+      Object.values(node).forEach(visit);
+      return;
+    }
+    const endpoint = card.onTap?.innertubeCommand?.reelWatchEndpoint;
+    const id = endpoint?.videoId || card.videoId;
+    if (!/^[A-Za-z0-9_-]{11}$/.test(id || '') || items.has(id)) return;
+    const meta = card.overlayMetadata;
+    const stats = textOf(meta?.secondRow?.metadataParts?.[0]?.text) ||
+      textOf(meta?.secondaryText) || textOf(card.viewCountText);
+    const [views, published = ''] = stats.split(' · ');
+    const thumb = card.thumbnailViewModel?.image?.sources?.[0]?.url ||
+      endpoint?.thumbnail?.thumbnails?.[0]?.url || card.thumbnail?.thumbnails?.[0]?.url;
+    items.set(id, {
+      id, isShort: true, views, published,
+      title: textOf(meta?.primaryText) || textOf(card.headline) || card.accessibilityText || 'Shorts',
+      thumb: normalizeUrl(thumb) || `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+    });
+  }
+  visit(root);
+  return [...items.values()];
+}
+
 export async function callInnertube(endpoint, payload) {
+  if (endpoint === 'search') {
+    try {
+      return await publicSearch(payload);
+    } catch {
+      // Dùng API cũ khi YouTube đổi cấu trúc trang hoặc trang không phản hồi.
+    }
+  }
   const resp = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
+    signal: AbortSignal.timeout(6500),
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

@@ -21,10 +21,11 @@ export async function onRequestGet(context) {
     const url = new URL(context.request.url);
     const rawId = (url.searchParams.get('id') || '').trim();
 
+    const part = url.searchParams.get('part');
     const biliId = extractBiliId(rawId);
     if (biliId) {
       const biliCookie = context.request.headers.get('X-Bili-Cookie') || '';
-      const biliRes = await fetchBiliVideo(biliId, biliCookie);
+      const biliRes = await fetchBiliVideo(biliId, biliCookie, !['main', 'play', 'details'].includes(part), part);
       if (!biliRes.ok) return jsonResponse(biliRes, 404, 0);
       return jsonResponse(biliRes, 200, biliCookie ? 0 : 60);
     }
@@ -32,9 +33,14 @@ export async function onRequestGet(context) {
     const id = extractVideoId(rawId);
     if (!id) return jsonResponse({ ok: false, error: 'Mã video không hợp lệ.' }, 400, 0);
 
+    if (part === 'streams') {
+      const streams = await fetchPlayerStreams(id);
+      return jsonResponse({ ok: streams.ok, streams }, 200, 0);
+    }
+
     const [nextData, streamInfo] = await Promise.all([
       callInnertube('next', { videoId: id }),
-      fetchPlayerStreams(id)
+      part === 'main' ? null : fetchPlayerStreams(id)
     ]);
 
     let title = '';
@@ -90,7 +96,7 @@ export async function onRequestGet(context) {
         views,
         published,
         description: (description || '').slice(0, 2500),
-        playableInEmbed: streamInfo.playableInEmbed,
+        playableInEmbed: streamInfo?.playableInEmbed,
         thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
       },
       streams: streamInfo,

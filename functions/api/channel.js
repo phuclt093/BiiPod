@@ -1,5 +1,7 @@
 import {
   callInnertube,
+  extractShorts,
+  publicYoutubeData,
   encodeYoutubeSearchParams,
   extractChannelId,
   extractVideosFromInnertube,
@@ -99,6 +101,20 @@ export async function onRequestGet(context) {
 
     if (!channelId) {
       return jsonResponse({ ok: false, error: 'Không tìm thấy mã kênh hợp lệ.' }, 400, 0);
+    }
+
+    if (tab === 'shorts') {
+      const data = await publicYoutubeData(`https://www.youtube.com/channel/${channelId}/shorts?hl=vi&gl=VN`);
+      const tabs = data.contents?.twoColumnBrowseResultsRenderer?.tabs;
+      if (!Array.isArray(tabs)) throw new Error('Không tải được trang Shorts của kênh.');
+      const channel = parseChannelMeta(data, channelId, queryName);
+      const selected = tabs.find(t => t.tabRenderer?.selected)?.tabRenderer;
+      const path = selected?.endpoint?.commandMetadata?.webCommandMetadata?.url || '';
+      const isShorts = /\/shorts(?:[/?]|$)/.test(path) || selected?.title === 'Shorts';
+      const items = isShorts ? extractShorts(selected.content).map(item => ({
+        ...item, author: channel.name, channelId: channel.id
+      })) : [];
+      return jsonResponse({ok:true, channel, tab, items}, 200, 120);
     }
 
     const browseParams = TAB_PARAMS[tab] || TAB_PARAMS.videos;

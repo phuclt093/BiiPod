@@ -1,5 +1,6 @@
 import {
   callInnertube,
+  extractShorts,
   encodeYoutubeSearchParams,
   extractVideoId,
   extractVideosFromInnertube,
@@ -33,7 +34,7 @@ export async function onRequestGet(context) {
       }, 200, 120);
     }
 
-    const directId = extractVideoId(q);
+    const directId = /^[a-zA-Z]{11}$/.test(q) ? '' : extractVideoId(q);
     if (directId) {
       return jsonResponse({
         ok: true,
@@ -72,7 +73,8 @@ export async function onRequestGet(context) {
     if (sp) payload.params = sp;
 
     const data = await callInnertube('search', payload);
-    const items = extractVideosFromInnertube(data, 28);
+    const results = type === 'shorts' ? extractShorts(data, 28) : extractVideosFromInnertube(data, 28);
+    const items = type === 'live' ? results.filter(item => item.isLive) : results;
     return jsonResponse({
       ok: true,
       provider: 'youtube',

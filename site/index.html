@@ -7,6 +7,8 @@
   <meta name="theme-color" content="#ff3b5c" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
   <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="preconnect" href="https://i.ytimg.com" />
+  <link rel="preconnect" href="https://www.youtube-nocookie.com" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -22,13 +24,14 @@
 
   <header class="topbar">
     <a class="brand" href="index.html" id="brandHome">
-      <img src="icon.svg" alt="BiiPod" width="30" height="30" />
-      <span>BiiPod<small>WEB</small></span>
+      <img src="icon.svg" alt="" width="30" height="30" />
+      <span>BiiPod<small id="webVersion" title="Phiên bản giao diện web">WEB v21</small></span>
     </a>
 
     <div class="search-wrap">
       <form class="search-form" id="searchForm">
-        <select id="searchProvider" class="search-prov" title="Chọn nguồn tìm kiếm (YouTube hoặc Bilibili)">
+        <select id="searchProvider" class="search-prov" aria-label="Nguồn tìm kiếm" title="Tìm trên cả hai nguồn hoặc chọn riêng">
+          <option value="all">Tất cả</option>
           <option value="youtube">▶ YouTube</option>
           <option value="bilibili">📺 Bilibili</option>
         </select>
@@ -50,6 +53,7 @@
   <div class="shell">
     <aside class="sidebar" aria-label="Điều hướng BiiPod">
       <button type="button" class="side-btn active" data-nav="home"><span class="lbl">🔥 Khám phá</span></button>
+      <button type="button" class="side-btn" data-nav="shorts"><span class="lbl"><svg width="16" height="18" viewBox="0 0 16 18" aria-hidden="true" style="vertical-align:middle"><rect x="2" width="12" height="18" rx="4" fill="#ff365b"/><path d="M6 5.5v7l5-3.5z" fill="white"/></svg> Shorts</span></button>
       <button type="button" class="side-btn" data-nav="subs"><span class="lbl">🔔 Kênh đăng ký</span><span class="cnt" id="cntSubs">0</span></button>
       <button type="button" class="side-btn" data-nav="playlists"><span class="lbl">📑 Danh sách phát</span><span class="cnt" id="cntPlaylists">0</span></button>
       <button type="button" class="side-btn" data-nav="history"><span class="lbl">🕒 Đã xem</span></button>
@@ -90,17 +94,22 @@
               <span id="playerModeStatus" style="color:#98a2bc;">Nguồn phát: <strong style="color:#fff;">Tự động</strong></span>
               <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
                 <select id="selQuality" style="display:none;" aria-label="Chất lượng video"></select>
-                <button type="button" class="btn sm ghost" id="btnSwitchSource" title="Chuyển giữa Luồng trực tiếp HTML5 (vượt chặn nhúng & không quảng cáo) và Trình nhúng YouTube">⚡ Đổi sang Luồng trực tiếp</button>
+                <button type="button" class="btn sm ghost" id="btnSwitchSource">Đổi nguồn phát</button>
+                <a id="openOriginal" class="btn sm ghost" target="_blank" rel="noopener noreferrer">Mở trang gốc ↗</a>
               </div>
             </div>
             <h1 class="watch-title" id="watchTitle">Đang tải video…</h1>
             <div class="watch-bar">
               <div class="channel-row">
-                <div class="watch-author">
-                  <strong id="watchAuthor" title="Bấm để xem thêm video của kênh này">YouTube</strong>
-                  <span id="watchMeta"></span>
-                </div>
+                <button type="button" class="watch-author" id="watchAuthor" disabled>
+                  <span class="watch-avatar" id="watchAvatar" aria-hidden="true"></span>
+                  <span class="watch-identity">
+                    <span id="watchName"></span>
+                    <span id="watchSubscribers"></span>
+                  </span>
+                </button>
                 <button type="button" class="btn sm primary" id="btnSubscribe">🔔 Đăng ký</button>
+                <span id="watchMeta"></span>
               </div>
               <div class="watch-btns">
                 <button type="button" class="btn sm ghost" id="btnLike">❤️ Thích</button>
@@ -181,6 +190,7 @@
             <button type="button" class="chip" data-qfilter="sort:date">🆕 Mới nhất</button>
             <button type="button" class="chip" data-qfilter="upload:today">📅 Hôm nay</button>
             <button type="button" class="chip" data-qfilter="upload:week">🗓 Tuần này</button>
+            <button type="button" class="chip" data-qfilter="type:shorts">▶ Shorts</button>
             <button type="button" class="chip" data-qfilter="type:live">🔴 Trực tiếp</button>
             <button type="button" class="chip" data-qfilter="type:channel">📺 Kênh</button>
             <button type="button" class="chip" data-qfilter="duration:long">⏱ Trên 20 phút</button>
@@ -206,6 +216,7 @@
               <button type="button" class="fopt active" data-fgroup="type" data-fval="">Tất cả</button>
               <button type="button" class="fopt" data-fgroup="type" data-fval="video">Video</button>
               <button type="button" class="fopt" data-fgroup="type" data-fval="channel">Kênh</button>
+              <button type="button" class="fopt" data-fgroup="type" data-fval="shorts">Shorts</button>
               <button type="button" class="fopt" data-fgroup="type" data-fval="live">Phát trực tiếp</button>
               <button type="button" class="fopt" data-fgroup="type" data-fval="playlist">Danh sách phát</button>
             </div>
@@ -246,6 +257,7 @@
           <div class="ch-tabs" id="chTabs">
             <button type="button" class="chip active" data-chtab="all">🆕 Mới nhất</button>
             <button type="button" class="chip" data-chtab="videos">🎬 Video</button>
+            <button type="button" class="chip" data-chtab="shorts">▶ Shorts</button>
             <button type="button" class="chip" data-chtab="live">🔴 Phát trực tiếp</button>
             <button type="button" class="chip" data-chtab="playlists">📑 Danh sách phát</button>
           </div>
