@@ -169,3 +169,18 @@ test('YouTube Mix (RD…) playlists are read from the watch panel, normal playli
   assert.match(bodies.at(-1).url,/\/browse/);
   assert.equal(bodies.at(-1).body.browseId,'VLPLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI');
 });
+
+test('mobile search keeps Vietnamese query and filters when desktop search fails', async t => {
+  const urls = [];
+  t.mock.method(globalThis, 'fetch', async url => {
+    urls.push(new URL(url));
+    if (urls.length === 1) return new Response('', {status:403});
+    return youtubePage({sectionListRenderer:{contents:mixed}});
+  });
+  const response = await search(ctx('search?q=m%E1%BA%AFt+to%C3%A1n&type=shorts'));
+  assert.equal((await response.json()).items[0].id,'8cW9u52piFw');
+  assert.deepEqual(urls.map(u => u.hostname), ['www.youtube.com','m.youtube.com']);
+  assert.equal(urls[1].searchParams.get('search_query'), 'mắt toán');
+  assert.ok(urls[1].searchParams.get('sp'));
+  assert.equal(urls[0].search, urls[1].search);
+});

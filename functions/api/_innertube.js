@@ -280,19 +280,19 @@ export function extractVideosFromInnertube(root, limit = 24) {
 }
 
 // Trang kết quả công khai dùng cùng tham số sp và cấu trúc kết quả tìm kiếm.
-async function publicSearch({query, params}) {
+async function publicSearch({query, params}, origin) {
   const qs = new URLSearchParams({search_query: query, hl: 'vi', gl: 'VN'});
   if (params) qs.set('sp', params);
-  const data = await publicYoutubeData('https://www.youtube.com/results?' + qs);
-  if (!data.contents?.twoColumnSearchResultsRenderer?.primaryContents) {
-    throw new Error('Thiếu danh sách kết quả YouTube');
-  }
-  return data.contents.twoColumnSearchResultsRenderer.primaryContents;
+  const data = await publicYoutubeData(origin + '/results?' + qs, 4500);
+  const results = data.contents?.twoColumnSearchResultsRenderer?.primaryContents
+    ?? data.contents?.sectionListRenderer;
+  if (!results) throw new Error('Thiếu danh sách kết quả YouTube');
+  return results;
 }
 
-export async function publicYoutubeData(url) {
+export async function publicYoutubeData(url, timeout = 6500) {
   const response = await fetch(url, {
-    signal: AbortSignal.timeout(6500)
+    signal: AbortSignal.timeout(timeout)
   });
   if (!response.ok) throw new Error('YouTube HTTP ' + response.status);
   const html = await response.text();
@@ -332,14 +332,17 @@ export function extractShorts(root, limit = 30) {
 
 export async function callInnertube(endpoint, payload) {
   if (endpoint === 'search') {
-    try {
-      return await publicSearch(payload);
-    } catch {
-      // Dùng API cũ khi YouTube đổi cấu trúc trang hoặc trang không phản hồi.
+    // Ba lần thử phải nằm trong giới hạn 15 giây của giao diện.
+    for (const origin of ['https://www.youtube.com', 'https://m.youtube.com']) {
+      try {
+        return await publicSearch(payload, origin);
+      } catch {
+        // Thử trang tiếp theo rồi đến API Innertube.
+      }
     }
   }
   const resp = await fetch(`https://www.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
-    signal: AbortSignal.timeout(6500),
+    signal: AbortSignal.timeout(endpoint === 'search' ? 4000 : 6500),
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
