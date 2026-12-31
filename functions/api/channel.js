@@ -39,7 +39,7 @@ function parseChannelMeta(browseData, fallbackId, fallbackName) {
     subscribers,
     videoCount,
     avatar,
-    description: (meta.description || '').slice(0, 600)
+    description: meta.description || ''
   };
 }
 

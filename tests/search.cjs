@@ -19,6 +19,7 @@ function setup(t, query = '?q=habine') {
       ok: !!items, json: async () => ({ok:true, items})
     })});
   });
+  w.eval(fs.readFileSync('site/skins.js', 'utf8'));
   w.eval(fs.readFileSync('site/app.js', 'utf8'));
   return {calls, $: id => w.document.getElementById(id), w};
 }
@@ -79,7 +80,7 @@ test('author lookup does not lock subsequent keywords to Bilibili', async t => {
   assert.equal($('searchProvider').value,'all');
 });
 
-test('only current player can report restrictions, retry and close cancel pending metadata', async t => {
+test('only current player reports restrictions, popup keeps BiiPod open and close cancels metadata', async t => {
   const {calls, $, w} = setup(t);
   w.scrollTo = () => {};
   calls[0].reply([{id:'abcdefghij1',title:'Test video'}]);
@@ -97,10 +98,14 @@ test('only current player can report restrictions, retry and close cancel pendin
   report(iframe.contentWindow);
   assert.match($('playerFrame').textContent,/không cho phép phát nhúng/);
   assert.equal($('playerFrame').querySelector('a').href,'https://www.youtube.com/watch?v=abcdefghij1');
-  $('playerFrame').querySelector('button').click();
-  assert.ok(calls[2].opts.signal.aborted);
+  assert.equal($('playerFrame').querySelector('.retry'),null);
+  let opened;
+  w.open = url => { opened = url; };
+  $('playerFrame').querySelector('.popup-yt').click();
+  assert.equal(opened, 'https://www.youtube.com/watch?v=abcdefghij1');
+  assert.equal(calls.length,3);
   $('miniClose').click();
-  assert.ok(calls[3].opts.signal.aborted);
+  assert.ok(calls[2].opts.signal.aborted);
   assert.equal($('playerFrame').children.length,0);
 });
 
@@ -508,4 +513,48 @@ test('Shorts viewer: long touchpad inertia after a swipe does not skip a second 
   await new Promise(r => setTimeout(r, 650));
   wheel(w, touch, 120);
   assert.equal(shownId($),'abcdefghij2');
+});
+
+test('long channel description expands safely and collapses again', async t => {
+  const {calls,$} = setup(t,'?c=UCIZu3OHYiHqetVTYDdaLi9g');
+  const description = 'Giới thiệu\n'.repeat(100) + '<img src=x>';
+  Object.defineProperty($('chDesc'),'scrollHeight',{value:300});
+  calls[0].respond({ok:true,json:async()=>({ok:true,channel:{description},items:[]})});
+  await tick();
+  assert.equal($('chDesc').textContent,description);
+  assert.equal($('chDesc').children.length,0);
+  assert.equal($('chMore').hidden,false);
+  $('chMore').click();
+  assert.ok($('chDesc').classList.contains('expanded'));
+  $('chMore').click();
+  assert.equal($('chMore').getAttribute('aria-expanded'),'false');
+});
+
+test('Vietnam midnight, holidays and manual theme preference', t => {
+  const {w,$}=setup(t);
+  const root=w.document.documentElement;
+  for (const [date,id] of [['2026-12-28T17:00Z','newyear'],['2027-02-06','tet'],['2027-03-12','spring'],['2027-07-21','summer'],['2027-10-01','autumn'],['2027-12-01','winter'],['2027-12-24','noel']]) {
+    w.Date=class extends Date { constructor(...args){super(...(args.length?args:[date]));} };
+    $('skinGrid').firstElementChild.click();
+    assert.equal(root.dataset.skin,id);
+  }
+  $('skinGrid').querySelector('[value=classic]').click();
+  assert.equal(w.localStorage.getItem('biipod.skin'),'classic');
+  assert.equal(root.dataset.skin,'classic');
+});
+
+test('101 keeps timestamp and enables next when related videos arrive', async t => {
+  const {w,$,calls}=setup(t,'?v=abcdefghij1');
+  const source=$('ytPlayerIframe').contentWindow;
+  const send=(event,info)=>w.dispatchEvent(new w.MessageEvent('message',{source,origin:'https://www.youtube-nocookie.com',data:{event,info}}));
+  send('infoDelivery',{currentTime:23.9});
+  send('onError',101);
+  assert.match($('playerFrame').querySelector('a').href,/&t=23s$/);
+  const next=$('playerFrame').querySelector('.error-next');
+  assert.ok(next.hidden);
+  calls.find(c=>c.params.get('part')==='main').respond({ok:true,json:async()=>({ok:true,video:{title:'A'},related:[{id:'abcdefghij2',title:'B'}]})});
+  await tick();
+  assert.equal(next.hidden,false);
+  next.click();
+  assert.match($('ytPlayerIframe').src,/abcdefghij2/);
 });

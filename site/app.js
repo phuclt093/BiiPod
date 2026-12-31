@@ -78,6 +78,25 @@
   const chName = $('chName');
   const chMeta = $('chMeta');
   const chDesc = $('chDesc');
+  const chMore = $('chMore');
+  function expandChannel(expanded) {
+    chDesc.classList.toggle('expanded', expanded);
+    chMore.setAttribute('aria-expanded', String(expanded));
+    chMore.textContent = expanded ? 'Thu gọn' : 'Xem thêm';
+  }
+  function measureDescription() {
+    chMore.hidden = !chDesc.classList.contains('expanded') && chDesc.scrollHeight <= chDesc.clientHeight + 1;
+  }
+  chMore.onclick = () => {
+    expandChannel(!chDesc.classList.contains('expanded'));
+    measureDescription();
+  };
+  if (window.ResizeObserver) new ResizeObserver(measureDescription).observe(chDesc);
+  function describeChannel(text) {
+    chDesc.textContent = text;
+    expandChannel(false);
+    measureDescription();
+  }
   const btnChSubscribe = $('btnChSubscribe');
   const subsStrip = $('subsStrip');
 
@@ -756,7 +775,7 @@
     if (channelBanner) channelBanner.classList.add('open');
     if (chName) chName.textContent = currentChannel.name;
     if (chMeta) chMeta.textContent = 'Đang tải thông tin kênh…';
-    if (chDesc) chDesc.textContent = '';
+    describeChannel('');
     if (chAvatar) chAvatar.src = 'icon.svg';
     syncChannelBannerSubBtn();
 
@@ -793,7 +812,7 @@
       if (chName) chName.textContent = currentChannel.name;
       if (chAvatar) chAvatar.src = currentChannel.avatar || 'icon.svg';
       if (chMeta) chMeta.textContent = [ch.handle, ch.subscribers, ch.videoCount].filter(Boolean).join(' · ');
-      if (chDesc) chDesc.textContent = ch.description || '';
+      describeChannel(ch.description || '');
       feedHeading.textContent = `📺 ${currentChannel.name}`;
       syncChannelBannerSubBtn();
 
@@ -1043,6 +1062,7 @@
 
   function renderRelated(items) {
     currentRelated = items || [];
+    syncErrorNext();
     relatedList.innerHTML = '';
     if (!currentRelated.length) {
       relatedList.innerHTML = '<div class="state-box" style="padding:18px;">Chưa có video liên quan.</div>';
@@ -1230,17 +1250,37 @@
   let videoRequest;
   let embedRestricted = false;
 
-  function playbackError(message, restricted = false) {
+  function syncErrorNext() {
+    const next = playerFrame.querySelector('.error-next');
+    if (!next) return;
+    next.hidden = queue.items.length
+      ? queue.items.length < 2 || (!queue.loop && !queue.shuffle && queue.index >= queue.items.length - 1)
+      : !currentRelated.length;
+    next.onclick = playNextVideo;
+  }
+
+  function playbackError(message, restricted = false, blocked = false) {
     if (!currentVideo) return;
     cleanupDirectSync();
     embedRestricted = restricted;
     const original = $('openOriginal');
+    const url = new URL(original.href);
+    const seconds = Math.floor(Number($('ytPlayerIframe')?.dataset.seconds));
+    if (blocked && seconds > 0) url.searchParams.set('t', seconds + 's');
     playerFrame.innerHTML = `<div class="playback-error" role="alert">
       <strong>${escapeHtml(message)}</strong>
-      <div><a class="btn primary" target="_blank" rel="noopener noreferrer" href="${escapeHtml(original.href)}">${original.textContent}</a>
-      <button type="button" class="btn ghost">Thử lại</button></div></div>`;
-    playerFrame.querySelector('button').onclick = () => openVideo(currentVideo, { keepQueue:true, preservePip:true });
-    updatePlayerModeUi('Không phát được video', false);
+      ${blocked ? '<small>Xem trong cửa sổ YouTube riêng để giữ trang BiiPod ở đây.</small>' : ''}
+      <div><a class="btn primary" target="_blank" rel="noopener noreferrer" href="${escapeHtml(url.href)}">${original.textContent}</a>
+      ${blocked ? '<button type="button" class="btn ghost popup-yt">Cửa sổ nhỏ ↗</button>' : ''}
+      ${restricted ? '<button type="button" class="btn ghost error-next" hidden>Video tiếp theo →</button>' : '<button type="button" class="btn ghost retry">Thử lại</button>'}</div></div>`;
+    const popup = playerFrame.querySelector('.popup-yt');
+    if (popup) popup.onclick = () => {
+      window.open(url.href, '_blank', 'popup,width=880,height=620,noopener,noreferrer');
+    };
+    const retry = playerFrame.querySelector('.retry');
+    if (retry) retry.onclick = () => openVideo(currentVideo, { keepQueue:true, preservePip:true });
+    syncErrorNext();
+    updatePlayerModeUi(blocked ? 'Chỉ xem trên YouTube' : 'Không phát được video', false);
     btnSwitchSource.hidden = restricted;
     if (restricted) btnSwitchSource.style.display = 'none';
   }
@@ -1290,6 +1330,7 @@
     if (!fresh && frame?.dataset.ready === 'yes' && frame.dataset.video !== id) {
       frame.dataset.ready = 'no';
       frame.title = title || 'YouTube';
+      delete frame.dataset.seconds;
       switchingTo = id;
       frame.contentWindow.postMessage(JSON.stringify({
         event:'command', func:'loadVideoById', args:[id]
@@ -1443,6 +1484,7 @@
       switchingTo = '';
     }
     if (reportedId && reportedId !== iframe.dataset.video) return;
+    if (delivered && Number.isFinite(data.info?.currentTime)) iframe.dataset.seconds = data.info.currentTime;
     if (delivered && data.info?.playerState === 1) iframe.dataset.ready = 'yes';
     if (data?.event === 'infoDelivery' && data.info?.playerState === 0 &&
         (queue.items.length || chkAutoplay?.checked)) playNextVideo();
@@ -1455,7 +1497,7 @@
       101: 'Chủ kênh không cho phép phát nhúng.',
       153: 'YouTube không xác minh được trang nhúng.'
     };
-    playbackError(reasons[code === 150 ? 101 : code] || 'YouTube không phát được video này.', [100,101,150].includes(code));
+    playbackError(reasons[code === 150 ? 101 : code] || 'YouTube không phát được video này.', [100,101,150].includes(code), [101,150].includes(code));
   });
 
   function applyVideoDetails(video) {
@@ -2235,7 +2277,7 @@
         const { streams } = await r.json();
         if (request.signal.aborted || embedRestricted) return;
         if (streams?.playableInEmbed === false) {
-          playbackError('Chủ kênh không cho phép phát nhúng.', true);
+          playbackError('Chủ kênh không cho phép phát nhúng.', true, true);
           return;
         }
         if (!streams?.ok || !mountDirectHtml5Player(streams, 720, 0)) {
@@ -3031,6 +3073,7 @@
 
   // Phím tắt riêng khi đang xem Shorts (bắt ở window để chạy trước bộ phím của trình phát thường).
   window.addEventListener('keydown', (e) => {
+    if ($('skins').open) return;
     if (!shortsViewer.isOpen()) return;
     const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
@@ -3057,6 +3100,7 @@
 
   // Phím tắt chuẩn YouTube (capture=true để chặn Firefox <video> biến phím Lên/Xuống thành tua video!)
   document.addEventListener('keydown', (e) => {
+    if ($('skins').open) return;
     const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
     if (e.key === 'Escape') {

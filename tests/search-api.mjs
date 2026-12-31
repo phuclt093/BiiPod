@@ -184,3 +184,15 @@ test('mobile search keeps Vietnamese query and filters when desktop search fails
   assert.ok(urls[1].searchParams.get('sp'));
   assert.equal(urls[0].search, urls[1].search);
 });
+
+test('channel and main video keep long multiline descriptions', async t => {
+  const description = 'Giới thiệu kênh\n'.repeat(210) + 'Hết';
+  t.mock.method(globalThis,'fetch',async () => Response.json({
+    metadata:{channelMetadataRenderer:{description}},
+    videoSecondaryInfoRenderer:{attributedDescription:{content:description}}
+  }));
+  const ch = await channel(ctx('channel?id=UCIZu3OHYiHqetVTYDdaLi9g'));
+  const clip = await videoApi(ctx('video?id=abcdefghij1&part=main'));
+  assert.equal((await ch.json()).channel.description,description);
+  assert.equal((await clip.json()).video.description,description);
+});

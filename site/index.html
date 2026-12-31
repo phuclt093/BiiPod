@@ -25,7 +25,7 @@
   <header class="topbar">
     <a class="brand" href="index.html" id="brandHome">
       <img src="icon.svg" alt="" width="30" height="30" />
-      <span>BiiPod<small id="webVersion" title="Phiên bản giao diện web">WEB v21</small></span>
+      <span>BiiPod<small id="webVersion" title="Phiên bản giao diện web">WEB v22</small></span>
     </a>
 
     <div class="search-wrap">
@@ -42,6 +42,7 @@
     </div>
 
     <div class="top-actions">
+      <button type="button" id="skinButton" aria-haspopup="dialog" aria-label="Chọn giao diện" title="Giao diện"><span>✦</span></button>
       <a class="btn ghost hide-xs" href="download.html">⬇ Tải App</a>
       <button type="button" class="acct-btn" id="btnAccount" title="Đăng nhập · Quản lý hồ sơ &amp; Server">
         <span class="avatar guest" id="acctAvatar">👤</span>
@@ -49,6 +50,14 @@
       </button>
     </div>
   </header>
+
+  <dialog id="skins" aria-labelledby="skinTitle">
+    <form method="dialog"><button aria-label="Đóng">×</button></form>
+    <h2 id="skinTitle">Giao diện</h2>
+    <p id="skinNote">Tự đổi theo mùa và ngày lễ tại Việt Nam.</p>
+    <div id="skinGrid"></div>
+  </dialog>
+  <script src="skins.js"></script>
 
   <div class="shell">
     <aside class="sidebar" aria-label="Điều hướng BiiPod">
@@ -249,6 +258,7 @@
               <h2 id="chName">Đang tải kênh…</h2>
               <div class="ch-meta" id="chMeta"></div>
               <p class="ch-desc" id="chDesc"></p>
+              <button id="chMore" type="button" aria-controls="chDesc" aria-expanded="false" hidden>Xem thêm</button>
             </div>
             <div class="ch-acts">
               <button type="button" class="btn primary" id="btnChSubscribe">🔔 Đăng ký</button>

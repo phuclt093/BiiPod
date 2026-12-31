@@ -95,7 +95,7 @@ export async function onRequestGet(context) {
         subscribers,
         views,
         published,
-        description: (description || '').slice(0, 2500),
+        description,
         playableInEmbed: streamInfo?.playableInEmbed,
         thumb: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
       },
