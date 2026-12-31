@@ -768,43 +768,52 @@ html.shorts-open, html.shorts-open body { overflow: hidden; overscroll-behavior:
 #skins p { font-size:13px; color:var(--muted); margin:6px 0 18px }
 #skins form { float:right }
 #skins form button { width:32px; height:32px; font-size:21px; border-radius:50% }
-#skinGrid { display:grid; grid-template-columns:1fr 1fr; gap:10px }
-#skins #skinGrid button { position:relative; text-align:left; font-size:14px; font-weight:650; border-radius:13px; padding:30px 12px 12px; background:radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--glow) 13%,transparent),transparent 85%),var(--night) }
-#skinGrid button::before { content:''; position:absolute; left:12px; top:12px; width:44px; height:8px; border-radius:8px; background:var(--paint); box-shadow:16px 0 var(--glow) }
-#skins #skinGrid button:first-child { grid-column:1/-1; padding:15px 26px 15px 86px }
-#skinGrid button:first-child::before { top:calc(50% - 4px) }
-#skins #skinGrid button:is(:hover,[aria-pressed=true]),#skinButton:hover { border-color:var(--glow) }
-#skinGrid [aria-pressed=true]::after { content:'✓'; position:absolute; right:12px; top:8px; color:var(--glow) }
+#skinGrid { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:22px 0 }
+#skins #skinGrid button { position:relative; font-weight:650; border-radius:14px; padding:18px 0; background:#fff; color:#151619 }
+#skins #skinGrid [value=dark] { background:#151619; color:#fff }
+#skinGrid span { display:block; font-size:28px; line-height:1.3 }
+#skinGrid [aria-pressed=true] { outline:2px solid var(--accent); outline-offset:2px }
+#skinGrid [aria-pressed=true]::after { content:'✓'; position:absolute; right:10px; top:6px }
+.holiday-setting { display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600 }
+#holidayToggle { width:17px; height:17px; margin:0; accent-color:#ca2347 }
+#skins #skinNote { margin:7px 0 0 25px; line-height:1.5 }
 @media(max-width:490px) { #acctLabel { display:none } .top-actions { gap:5px } #skins { padding:15px } }
 
-/* Giữ màu gốc cho chế độ BiiPod. */
-:root[data-skin]:not([data-skin=classic]) {
-  --bg:color-mix(in srgb,var(--night) 76%,#171e38); --muted:#e1e8f8; --text:#fff; --bg-2:color-mix(in srgb,var(--night) 94%,var(--glow));
-  --panel:color-mix(in srgb,var(--night) 90%,var(--glow));
-  --panel-hover:color-mix(in srgb,var(--night) 92%,var(--glow));
-  --border:color-mix(in srgb,var(--night) 68%,var(--glow));
-  --accent:var(--glow); --accent-2:var(--glow); --grad:var(--paint);
+/* Họa tiết chỉ nằm trong khoảng trống ngoài ô tìm kiếm. */
+@media(min-width:1320px) {
+  .search-wrap::before,.search-wrap::after { content:''; position:absolute; top:50%; transform:translateY(-50%); width:120px; height:54px; pointer-events:none; background:var(--ornament) center/contain no-repeat }
+  .search-wrap::before { right:calc(100% + 14px) }
+  .search-wrap::after { left:calc(100% + 14px) }
 }
-html[data-skin]:not([data-skin=classic]) :is(.topbar,.sidebar,.channel-banner,nav.suite,.player-mode-bar) { background:var(--bg-2) }
-html[data-skin]:not([data-skin=classic]) .vcard { background:linear-gradient(145deg,var(--panel),var(--bg-2)) }
-html[data-skin]:not([data-skin=classic]) :is(.side-btn.active,#webVersion,nav.suite a.on) { background:var(--panel-hover); color:var(--glow); border-color:var(--border); box-shadow:none }
-html[data-skin]:not([data-skin=classic]) .btn.primary { box-shadow:none }
-html[data-skin]:not([data-skin=classic]) .topbar::after { content:''; position:absolute; inset:auto 0 0; height:2px; background:linear-gradient(90deg,transparent,var(--glow),transparent); opacity:.5; pointer-events:none }
-@media(min-width:1220px) {
-  .topbar::before { content:''; position:absolute; inset:0; background:var(--ornament) left 19% top no-repeat,var(--ornament) right 22% top no-repeat; opacity:.58; pointer-events:none; z-index:-1 }
+@media(max-width:1319px) {
+  #skinButton { position:relative }
+  #skinButton::after { content:''; position:absolute; top:-5px; right:-6px; width:15px; height:20px; background:var(--ornament) left center/auto 100% no-repeat; pointer-events:none }
 }
-@media(max-width:400px) { #skins #skinGrid button { font-size:13px; padding-inline:8px } }
 
-#skins { max-height:90dvh; overflow-y:auto; overscroll-behavior:contain }
-#skinGrid small { display:block; font-size:11px; line-height:1.4; font-weight:500; margin-top:4px; color:#fff }
-#skins #skinGrid button { color:white; min-width:0; background-color:var(--night) }
-#skins #skinGrid button[aria-pressed=true] { outline:2px solid var(--glow); outline-offset:1px }
-#skinGrid [aria-pressed=true]::after { color:white }
-html[data-skin]:not([data-skin=classic]) .search-form { background:#fff; border-color:#ffffffaa }
-html[data-skin]:not([data-skin=classic]) #searchInput { color:#1c2540 }
-html[data-skin]:not([data-skin=classic]) #searchInput::placeholder { color:#606880 }
-html[data-skin]:not([data-skin=classic]) .search-form button { background:var(--paint); color:white }
-html[data-skin]:not([data-skin=classic]) .main { background:radial-gradient(ellipse 85% 500px at top left,var(--panel),transparent) }
+:root[data-skin=dark] {
+  color-scheme:dark; --bg:#101113; --bg-2:#17181b; --panel:#212226; --panel-hover:#303136;
+  --border:#38393e; --muted:#b9bbc3; --glow:#ffad88;
+}
+:root[data-skin=light] {
+  color-scheme:light; --bg:#fafafa; --bg-2:#fff; --panel:#f1f2f4; --panel-hover:#e5e7eb;
+  --border:#dddfe4; --text:#191b20; --muted:#555d6c; --accent:#c41d45; --accent-2:#b53b16;
+  --glow:#a23919; --grad:linear-gradient(115deg,#c91c49,#c0401d);
+}
+[data-skin] :is(.topbar,nav.suite,.vcard,.player-mode-bar) { background:var(--bg-2); border-color:var(--border) }
+[data-skin] .main { background:var(--bg) }
+[data-skin] .search-form button { background:var(--grad); color:white }
+[data-skin=light] .topbar { box-shadow:0 3px 12px #10182008 }
+[data-skin=light] .vcard:hover { box-shadow:0 8px 22px #11182714 }
+[data-skin=light] :is(.side-btn,.chip:not(.active),.fopt,.search-prov,.search-prov option,.vtitle,.channel-card-name,.panel-head h3,.sub-pill:not(.active),.modal input,.player-mode-bar select,.sdrop-del:hover,nav.suite a:hover) { color:var(--text) }
+[data-skin=light] .search-prov option { background:white }
+[data-skin=light] :is(.ch-desc,.channel-card-desc,.desc-box,.bili-qr-status,.panel-head label,.modal [style*="color:"],#playerModeStatus,#playerModeStatus strong) { color:var(--muted) !important }
+[data-skin=light] :is(.side-btn.active,.fopt.active,nav.suite a.on,.btn.on,#compactFeed[aria-pressed=true]) { background:#ffedf0; color:#aa1536 }
+[data-skin=light] :is(.js-author,.rel-author,#watchName,.desc-toggle,#feedHint a,#webVersion,#openOriginal) { color:var(--glow) }
+[data-skin=light] .watch-author:enabled:hover #watchName { color:var(--accent) }
+[data-skin=light] .loading-card { background:#f4f4f5 }
+[data-skin=light] .loading-card::before { background:#e4e5e7 }
+[data-skin=light] .loading-card::after { opacity:.12 }
+[data-skin=light] :is(.playback-error,.playback-loading,.shorts-viewer) { --muted:#c8cdd9; color:white }
 
 /* Giảm hiệu ứng trên máy ít tài nguyên, vẫn giữ chỉ báo chờ phát. */
 .lite :is(.vcard,.channel-card,.loading-card,.sv-card) { animation:none }

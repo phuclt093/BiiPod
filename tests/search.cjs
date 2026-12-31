@@ -530,17 +530,27 @@ test('long channel description expands safely and collapses again', async t => {
   assert.equal($('chMore').getAttribute('aria-expanded'),'false');
 });
 
-test('Vietnam midnight, holidays and manual theme preference', t => {
+test('holiday decorations never replace the selected light or dark palette', t => {
   const {w,$}=setup(t);
   const root=w.document.documentElement;
-  for (const [date,id] of [['2026-12-28T17:00Z','newyear'],['2027-02-06','tet'],['2027-03-12','spring'],['2027-07-21','summer'],['2027-10-01','autumn'],['2027-12-01','winter'],['2027-12-24','noel']]) {
-    w.Date=class extends Date { constructor(...args){super(...(args.length?args:[date]));} };
-    $('skinGrid').firstElementChild.click();
-    assert.equal(root.dataset.skin,id);
+  assert.deepEqual(Array.from($('skinGrid').children,b=>b.value),['light','dark']);
+  Object.defineProperty(w.document,'hidden',{value:false});
+  for (const skin of ['dark','light']) {
+    $('skinGrid').querySelector('[value='+skin+']').click();
+    for (const [date,id] of [['2026-12-28T17:00Z','newyear'],['2027-02-06','tet'],['2027-07-21',''],['2027-12-24','noel']]) {
+      w.Date=class extends Date { constructor(...args){super(...(args.length?args:[date]));} };
+      w.document.dispatchEvent(new w.Event('visibilitychange'));
+      assert.equal(root.dataset.holiday,id);
+      assert.equal(root.dataset.skin,skin);
+      assert.equal(w.localStorage.getItem('biipod.skin'),skin);
+      assert.equal(root.style.getPropertyValue('--ornament')==='none',!id);
+    }
+    $('holidayToggle').click();
+    assert.equal(root.dataset.holiday,'');
+    assert.equal(w.localStorage.getItem('biipod.holidays'),'off');
+    $('holidayToggle').click();
+    assert.equal(root.dataset.holiday,'noel');
   }
-  $('skinGrid').querySelector('[value=classic]').click();
-  assert.equal(w.localStorage.getItem('biipod.skin'),'classic');
-  assert.equal(root.dataset.skin,'classic');
 });
 
 test('101 keeps timestamp and enables next when related videos arrive', async t => {
@@ -582,18 +592,18 @@ test('blank submission resets the feed and cancels pending search', async t => {
   }
 });
 
-test('special days, Tet precedence and returning to seasonal mode', t => {
+test('special days, Tet precedence and ordinary days without decorations', t => {
   const {w,$}=setup(t);
   for (const [date,id] of Object.entries({
-    '2027-02-12':'tet','2027-02-13':'winter','2027-02-14':'love',
+    '2027-02-12':'tet','2027-02-13':'','2027-02-14':'love',
     '2029-02-14':'tet','2027-03-08':'flowers','2027-04-30':'vietnam',
-    '2027-05-01':'vietnam','2027-06-01':'kids','2027-09-01T16:59Z':'autumn',
+    '2027-05-01':'vietnam','2027-06-01':'kids','2027-09-01T16:59Z':'',
     '2027-09-01T17:00Z':'vietnam','2027-09-15':'moon','2028-10-03':'moon',
     '2027-10-20':'flowers','2027-10-31':'spooky','2027-11-20':'teachers'
   })) {
     w.Date=class extends Date { constructor(...args){super(...(args.length?args:[date]));} };
     $('skinGrid').firstElementChild.click();
-    assert.equal(w.document.documentElement.dataset.skin,id,date);
+    assert.equal(w.document.documentElement.dataset.holiday,id,date);
   }
 });
 

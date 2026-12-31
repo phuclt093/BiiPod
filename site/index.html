@@ -25,7 +25,7 @@
   <header class="topbar">
     <a class="brand" href="index.html" id="brandHome">
       <img src="icon.svg" alt="" width="30" height="30" />
-      <span>BiiPod<small id="webVersion" title="Phiên bản giao diện web">WEB v24</small></span>
+      <span>BiiPod<small id="webVersion" title="Phiên bản giao diện web">WEB v25</small></span>
     </a>
 
     <div class="search-wrap">
@@ -54,8 +54,12 @@
   <dialog id="skins" aria-labelledby="skinTitle">
     <form method="dialog"><button aria-label="Đóng">×</button></form>
     <h2 id="skinTitle">Giao diện</h2>
-    <p id="skinNote">Tự đổi theo mùa và ngày lễ tại Việt Nam.</p>
-    <div id="skinGrid"></div>
+    <div id="skinGrid">
+      <button type="button" value="light"><span aria-hidden="true">☀</span> Trắng</button>
+      <button type="button" value="dark"><span aria-hidden="true">☾</span> Đen</button>
+    </div>
+    <label class="holiday-setting"><input type="checkbox" id="holidayToggle" checked /> Họa tiết ngày lễ</label>
+    <p id="skinNote" aria-live="polite"></p>
   </dialog>
   <script src="skins.js"></script>
 
