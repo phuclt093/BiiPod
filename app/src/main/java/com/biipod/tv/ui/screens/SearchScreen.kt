@@ -57,12 +57,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Kết quả tìm gần nhất, giữ trong bộ nhớ tiến trình (không ghi đĩa) để quay lại không phải tìm lại. */
+private enum class SearchKind(val label: String) { VIDEO("▶ Video"), SHORTS("Shorts"), CHANNEL("◉ Kênh") }
+
 private object SearchMemory {
     var provider: SearchProvider = SearchProvider.YOUTUBE
     var query: String = ""
     var results: List<VideoItem> = emptyList()
     var channels: List<ChannelItem> = emptyList()
-    var channelsOnly: Boolean = false
+    var kind = SearchKind.VIDEO
 }
 
 /**
@@ -87,15 +89,14 @@ fun SearchScreen(
     var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
     var results by remember { mutableStateOf(saved.results) }
     var channels by remember { mutableStateOf(saved.channels) }
-    // Bộ lọc giống YouTube: Video (kèm kênh liên quan ở đầu) hoặc chỉ Kênh. Bilibili chỉ có video.
-    var channelsOnly by remember { mutableStateOf(saved.channelsOnly) }
+    var kind by remember { mutableStateOf(saved.kind) }
     var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var fieldFocused by remember { mutableStateOf(false) }
     var lastSearched by remember { mutableStateOf<String?>(saved.query.ifBlank { null }) }
     SideEffect {
         saved.provider = provider; saved.query = lastSearched.orEmpty()
-        saved.results = results; saved.channels = channels; saved.channelsOnly = channelsOnly
+        saved.results = results; saved.channels = channels; saved.kind = kind
     }
 
     val focus = remember { FocusRequester() }
@@ -115,7 +116,7 @@ fun SearchScreen(
         suggestions = runCatching { BiiPodRepository.suggest(ctx, q) }.getOrDefault(emptyList())
     }
 
-    fun executeSearch(keyword: String, targetProvider: SearchProvider = provider, onlyChannels: Boolean = channelsOnly) {
+    fun executeSearch(keyword: String, targetProvider: SearchProvider = provider) {
         val q = keyword.trim()
         if (q.isEmpty() || searching) return
         lastSearched = q
@@ -123,14 +124,15 @@ fun SearchScreen(
         suggestions = emptyList()
         provider = targetProvider
         // Bilibili không có tìm kênh: luôn về chế độ Video.
-        val wantChannels = onlyChannels && targetProvider == SearchProvider.YOUTUBE
-        channelsOnly = wantChannels
+        if (targetProvider == SearchProvider.BILIBILI) kind = SearchKind.VIDEO
+        val wantChannels = kind == SearchKind.CHANNEL
+        val wantShorts = kind == SearchKind.SHORTS
         searching = true
         message = null
         keyboard?.hide()
         scope.launch {
             try {
-                val resp = BiiPodRepository.search(ctx, q, targetProvider, wantChannels)
+                val resp = BiiPodRepository.search(ctx, q, targetProvider, wantChannels, wantShorts)
                 results = if (wantChannels) emptyList() else resp.videos
                 channels = resp.channels
                 if (resp.error != null) {
@@ -200,6 +202,8 @@ fun SearchScreen(
                 val active = p == provider
                 Button(
                     onClick = {
+                        if (searching) return@Button
+                        if (p == SearchProvider.BILIBILI) kind = SearchKind.VIDEO
                         provider = p
                         if (query.isNotBlank()) executeSearch(query, p)
                     },
@@ -213,12 +217,13 @@ fun SearchScreen(
             }
             if (provider == SearchProvider.YOUTUBE) {
                 Text("│", color = TextSub, fontSize = 16.sp)
-                listOf(false to "▶ Video", true to "◉ Kênh").forEach { (onlyCh, label) ->
-                    val active = channelsOnly == onlyCh
+                SearchKind.entries.forEach { option ->
+                    val active = kind == option
                     Button(
                         onClick = {
-                            channelsOnly = onlyCh
-                            if (query.isNotBlank()) executeSearch(query, provider, onlyCh)
+                            if (searching) return@Button
+                            kind = option
+                            if (query.isNotBlank()) executeSearch(query, provider)
                         },
                         colors = ButtonDefaults.colors(
                             containerColor = if (active) Accent else Surface,
@@ -226,7 +231,7 @@ fun SearchScreen(
                             focusedContainerColor = Color.White,
                             focusedContentColor = Color.Black,
                         ),
-                    ) { Text(label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
+                    ) { Text(option.label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -338,7 +343,7 @@ fun SearchScreen(
             Spacer(Modifier.height(10.dp))
         }
 
-        if (channelsOnly && channels.isNotEmpty()) {
+        if (kind == SearchKind.CHANNEL && channels.isNotEmpty()) {
             // Chế độ "Kênh": lưới thẻ kênh, bấm để mở trang kênh.
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 168.dp),

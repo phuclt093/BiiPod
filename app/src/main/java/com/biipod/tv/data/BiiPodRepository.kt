@@ -82,6 +82,10 @@ object BiiPodRepository {
 
     suspend fun feed(ctx: Context, topic: Topic, forceRefresh: Boolean = false): FeedResponse {
         val cfg = currentSettings(ctx)
+        if (topic.key == "shorts") {
+            val result = direct.shorts(topic.query)
+            return FeedResponse(videos = result.videos, label = topic.label, error = result.error)
+        }
         if (topic.isBilibili) {
             return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {
                 runCatching { serverApi(cfg.serverUrl).biliHome() }
@@ -103,8 +107,10 @@ object BiiPodRepository {
         query: String,
         provider: SearchProvider = SearchProvider.YOUTUBE,
         channelsOnly: Boolean = false,
+        shortsOnly: Boolean = false,
     ): SearchResponse {
         library(ctx).addSearchQuery(query)
+        if (shortsOnly && provider == SearchProvider.YOUTUBE) return direct.shorts(query)
         val cfg = currentSettings(ctx)
         if (provider == SearchProvider.BILIBILI) {
             return if (cfg.mode == SourceMode.SERVER && cfg.serverUrl.isNotBlank()) {

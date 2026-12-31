@@ -55,7 +55,6 @@ fun NavRail(
             .width(if (expanded) 196.dp else 72.dp)
             .background(RailBg)
             .focusGroup()
-            // Cuộn được: 7 mục + logo ≈ 456dp, sát chiều cao 540dp của TV khi bật lề an toàn 5–8%.
             // Focus D-pad tự cuộn mục đang chọn vào khung nhìn.
             .verticalScroll(rememberScrollState())
             .padding(vertical = 14.dp),

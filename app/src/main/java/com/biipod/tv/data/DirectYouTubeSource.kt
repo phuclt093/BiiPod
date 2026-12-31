@@ -134,6 +134,53 @@ class DirectYouTubeSource(val httpClient: OkHttpClient) {
         }
     }
 
+    // NewPipe chưa hỗ trợ bộ lọc tìm Shorts. Chỉ lấy thẻ Shorts từ trang kết quả.
+    suspend fun shorts(query: String): SearchResponse = withContext(Dispatchers.IO) {
+        try {
+            val q = URLEncoder.encode(query, "UTF-8")
+            val request = okhttp3.Request.Builder()
+                .url("https://www.youtube.com/results?search_query=$q&sp=EgIQCQ%3D%3D&hl=vi&gl=VN")
+                .build()
+            val html = httpClient.newCall(request).execute().use {
+                if (!it.isSuccessful) throw IOException("YouTube HTTP ${it.code}")
+                it.body?.string().orEmpty()
+            }
+            val raw = html.substringAfter("var ytInitialData = ", "").substringBefore(";</script>")
+            val contents = org.json.JSONObject(raw).getJSONObject("contents")
+                .getJSONObject("twoColumnSearchResultsRenderer").getJSONObject("primaryContents")
+            val videos = linkedMapOf<String, VideoItem>()
+            fun visit(node: Any?) {
+                if (videos.size >= 30) return
+                when (node) {
+                    is org.json.JSONArray -> for (i in 0 until node.length()) visit(node.opt(i))
+                    is org.json.JSONObject -> {
+                        val card = node.optJSONObject("shortsLockupViewModel")
+                        if (card == null) {
+                            node.keys().forEach { visit(node.opt(it)) }
+                            return
+                        }
+                        val reel = card.optJSONObject("onTap")?.optJSONObject("innertubeCommand")
+                            ?.optJSONObject("reelWatchEndpoint") ?: return
+                        val id = reel.optString("videoId")
+                        if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) return
+                        val meta = card.optJSONObject("overlayMetadata")
+                        val title = meta?.optJSONObject("primaryText")?.optString("content").orEmpty()
+                        videos[id] = VideoItem(
+                            id = id, title = title.ifBlank { card.optString("accessibilityText", "Shorts") },
+                            thumbnail = "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+                            durationText = "Shorts",
+                        )
+                    }
+                }
+            }
+            visit(contents)
+            SearchResponse(videos = videos.values.toList())
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            SearchResponse(videos = emptyList(), error = "Không tải được YouTube Shorts")
+        }
+    }
+
     private fun searchInternal(query: String): List<VideoItem> {
         val qh = ServiceList.YouTube.searchQHFactory.fromQuery(query, listOf("videos"), "")
         val info = SearchInfo.getInfo(ServiceList.YouTube, qh)

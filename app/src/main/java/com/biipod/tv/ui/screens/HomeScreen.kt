@@ -42,11 +42,12 @@ import kotlinx.coroutines.withContext
 
 /**
  * Trang chủ Android TV tối giản, gọn mắt:
- * - Chỉ 6 tab lọc rõ ràng (Tất cả · Thịnh hành · Âm nhạc · Phim · Bilibili · Trực tiếp)
+ * - Các tab lọc (Tất cả · Thịnh hành · Âm nhạc · Phim · Bilibili · Trực tiếp)
  * - Nút Tìm kiếm / Cập nhật / Tài khoản nằm gọn trong menu trái (không lặp lại gây rối)
  */
 @Composable
 fun HomeScreen(
+    shortsOnly: Boolean,
     settings: AppSettingsSnapshot,
     onPick: (VideoItem) -> Unit,
     onSettings: () -> Unit,
@@ -55,7 +56,7 @@ fun HomeScreen(
     val ctx = LocalContext.current
     val libState by BiiPodRepository.library(ctx).state.collectAsState()
 
-    var selectedTopicKey by remember { mutableStateOf("all") }
+    var selectedTopicKey by remember { mutableStateOf(if (shortsOnly) "shorts" else "all") }
     var rows by remember { mutableStateOf<List<Pair<String, List<VideoItem>>>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -153,7 +154,9 @@ fun HomeScreen(
         ) {
             Text("BiiPod", color = Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
 
-            LazyRow(
+            if (shortsOnly) {
+                Text("Shorts", modifier = Modifier.weight(1f), color = TextMain, fontSize = 20.sp)
+            } else LazyRow(
                 Modifier.weight(1f),
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -167,7 +170,7 @@ fun HomeScreen(
                         onClick = { selectedTopicKey = "all" },
                     )
                 }
-                items(HOME_FILTER_TOPICS, key = { it.key }) { t ->
+                items(HOME_FILTER_TOPICS.filterNot { it.key == "shorts" }, key = { it.key }) { t ->
                     FilterTab(
                         label = t.label,
                         selected = selectedTopicKey == t.key,
@@ -177,6 +180,7 @@ fun HomeScreen(
             }
 
             Button(
+                modifier = if (shortsOnly) Modifier.focusRequester(firstFocus) else Modifier,
                 onClick = { refreshNonce++ },
                 colors = ButtonDefaults.colors(
                     containerColor = Surface,

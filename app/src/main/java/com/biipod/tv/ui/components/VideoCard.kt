@@ -146,16 +146,21 @@ fun VideoCard(
             minLines = 2,
             lineHeight = 17.sp,
         )
-        val meta = listOf(item.author.name, item.viewsText).filter { it.isNotBlank() }.joinToString(" · ")
-        if (meta.isNotBlank()) {
-            Text(
-                text = meta,
-                color = if (focused) Color.White else TextSub,
-                fontSize = 12.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+        Row(
+            modifier = Modifier.padding(top = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            if (item.author.name.isNotBlank()) {
+                Text(
+                    item.author.name, color = Color(0xFFFFBD98), fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+            if (item.viewsText.isNotBlank()) {
+                Text(item.viewsText, color = if (focused) Color.White else TextSub, fontSize = 12.sp, maxLines = 1)
+            }
         }
     }
 }

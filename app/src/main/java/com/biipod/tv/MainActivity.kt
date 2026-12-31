@@ -37,6 +37,7 @@ import com.biipod.tv.ui.theme.BiiPodTheme
 
 private sealed interface Screen {
     data object Home : Screen
+    data object Shorts : Screen
     data object Search : Screen
     data object Library : Screen
     data object Account : Screen
@@ -55,6 +56,7 @@ private sealed interface Screen {
 
 private val NAV_ITEMS = listOf(
     NavItem("home", "Trang chủ", "⌂"),
+    NavItem("shorts", "Shorts", "▶"),
     NavItem("search", "Tìm kiếm", "⌕"),
     NavItem("channels", "Kênh", "◉"),
     NavItem("library", "Thư viện", "☰"),
@@ -151,6 +153,7 @@ class MainActivity : ComponentActivity() {
                         NavRail(
                             items = NAV_ITEMS,
                             selected = when (current) {
+                                Screen.Shorts -> "shorts"
                                 Screen.Search -> "search"
                                 Screen.Channels, is Screen.Channel -> "channels"
                                 Screen.Library -> "library"
@@ -161,6 +164,7 @@ class MainActivity : ComponentActivity() {
                             mode = settings.mode,
                             onSelect = { key ->
                                 when (key) {
+                                    "shorts" -> screen = Screen.Shorts
                                     "search" -> screen = Screen.Search
                                     "channels" -> screen = Screen.Channels
                                     "library" -> screen = Screen.Library
@@ -174,12 +178,15 @@ class MainActivity : ComponentActivity() {
 
                         Box(Modifier.weight(1f).fillMaxSize()) {
                             when (current) {
-                                Screen.Home -> HomeScreen(
-                                    settings = settings,
-                                    onPick = { openVideo(it) },
-                                    onSettings = { screen = Screen.Settings },
-                                    onOpenAccount = { screen = Screen.Account },
-                                )
+                                Screen.Home, Screen.Shorts -> androidx.compose.runtime.key(current) {
+                                    HomeScreen(
+                                        shortsOnly = current == Screen.Shorts,
+                                        settings = settings,
+                                        onPick = { openVideo(it) },
+                                        onSettings = { screen = Screen.Settings },
+                                        onOpenAccount = { screen = Screen.Account },
+                                    )
+                                }
 
                                 Screen.Search -> SearchScreen(
                                     onPick = { openVideo(it) },

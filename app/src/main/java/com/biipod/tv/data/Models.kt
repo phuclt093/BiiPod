@@ -304,11 +304,12 @@ data class Topic(
 )
 
 /**
- * 6 bộ lọc tinh gọn trên thanh Trang chủ (bỏ rối rắm 14 chip dài) —
+ * Các bộ lọc tinh gọn trên thanh Trang chủ (bỏ rối rắm 14 chip dài) —
  * phần "Tất cả" vẫn nạp đầy đủ các hàng nội dung đa dạng bên dưới.
  */
 val HOME_FILTER_TOPICS: List<Topic> = listOf(
     Topic("trending", "Thịnh hành", "thịnh hành việt nam mới nhất", isTrending = true),
+    Topic("shorts", "Shorts", "giải trí việt nam"),
     Topic("music", "Âm nhạc", "nhạc trẻ hay mới nhất việt nam"),
     Topic("movies", "Phim", "phim hay thuyết minh review phim"),
     Topic("bilibili", "Bilibili", "anime hoạt hình trung quốc", isBilibili = true),

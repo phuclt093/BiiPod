@@ -50,6 +50,7 @@ import com.biipod.tv.ui.theme.LiveRed
 import com.biipod.tv.ui.theme.Surface
 import com.biipod.tv.ui.theme.TextMain
 import com.biipod.tv.ui.theme.TextSub
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -152,7 +153,7 @@ fun BiiPodPlayerScreen(
 
     val exo = remember {
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 35_000, 1_500, 3_000)
+            .setBufferDurationsMs(15_000, 35_000, 750, 3_000)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -255,6 +256,7 @@ fun BiiPodPlayerScreen(
         showRelated = false
         subPanel = HudSubPanel.NONE
 
+        val source = async { BiiPodRepository.streams(ctx, video.id, fresh = retryNonce > 0) }
         val cfg = BiiPodSettings.observe(ctx).first()
         activeHeight = cfg.maxHeight
         forceH264 = cfg.forceH264
@@ -263,7 +265,7 @@ fun BiiPodPlayerScreen(
         audioOnly = cfg.audioOnlyDefault
 
         val resumePos = BiiPodRepository.library(ctx).getSavedPositionMs(video.id)
-        val data = BiiPodRepository.streams(ctx, video.id, fresh = retryNonce > 0)
+        val data = source.await()
         streamData = data
 
         if (data.error != null) {
@@ -279,8 +281,8 @@ fun BiiPodPlayerScreen(
             durationSec = if (data.duration > 0L) data.duration else video.durationSec,
             isLive = data.isLive || video.isLive,
         )
-        BiiPodRepository.recordWatch(ctx, enriched, watchedMs = resumePos, totalMs = durationMs)
         applyMediaSource(data, activeHeight, forceH264, audioOnly, resumePos)
+        BiiPodRepository.recordWatch(ctx, enriched, watchedMs = resumePos, totalMs = durationMs)
         related = BiiPodRepository.related(ctx, video.id, data.related)
     }
 
@@ -295,6 +297,26 @@ fun BiiPodPlayerScreen(
             if (ticks % 10 == 0 && isPlaying && positionMs > 3_000L) {
                 BiiPodRepository.recordWatch(ctx, video, watchedMs = positionMs, totalMs = durationMs)
             }
+        }
+    }
+
+    // Resolve only the next item near the end. The repository caches URLs, not media.
+    val nextItem = upNextList.firstOrNull()
+    val nearEnd = durationMs - positionMs in 1L..20_000L && positionMs > 5_000L
+    var warmedId by remember(video.id) { mutableStateOf<String?>(null) }
+    LaunchedEffect(video.id, nextItem?.id, autoPlayNext, nearEnd, isPlaying) {
+        val next = nextItem ?: return@LaunchedEffect
+        if (!autoPlayNext || !isPlaying || !nearEnd || next.isLive || video.isLive ||
+            streamData?.isLive == true || warmedId == next.id) return@LaunchedEffect
+        val network = ctx.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        if (network.isActiveNetworkMetered || BiiPodSettings.observe(ctx).first().serverUrl.isNotBlank()) return@LaunchedEffect
+        warmedId = next.id
+        try {
+            BiiPodRepository.streams(ctx, next.id)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // Playback will request the source normally if warming failed.
         }
     }
 
@@ -696,9 +718,22 @@ fun BiiPodPlayerScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         val channel = video.author.name.ifBlank { streamData?.uploader.orEmpty() }
-                        val metaLine = listOf(channel, badge).filter { it.isNotBlank() }.joinToString(" · ")
-                        if (metaLine.isNotBlank()) {
-                            Text(metaLine, color = TextSub, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        Row(
+                            modifier = Modifier.padding(top = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            if (channel.isNotBlank()) {
+                                Text(
+                                    channel, color = Color(0xFFFFBD98), fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold, maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                            }
+                            if (badge.isNotBlank()) {
+                                Text(badge, color = TextSub, fontSize = 12.sp, maxLines = 1)
+                            }
                         }
                     }
                     Row(
