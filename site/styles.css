@@ -805,3 +805,8 @@ html[data-skin]:not([data-skin=classic]) #searchInput { color:#1c2540 }
 html[data-skin]:not([data-skin=classic]) #searchInput::placeholder { color:#606880 }
 html[data-skin]:not([data-skin=classic]) .search-form button { background:var(--paint); color:white }
 html[data-skin]:not([data-skin=classic]) .main { background:radial-gradient(ellipse 85% 500px at top left,var(--panel),transparent) }
+
+/* Giảm hiệu ứng trên máy ít tài nguyên, vẫn giữ chỉ báo chờ phát. */
+.lite :is(.vcard,.channel-card,.loading-card,.sv-card) { animation:none }
+.lite .vcard:hover .thumb-wrap img { transform:none; transition:none }
+.lite :is(.topbar,.dur-badge,.sv-icon-btn,.sv-act-ic),.lite #skins::backdrop { backdrop-filter:none }

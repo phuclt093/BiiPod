@@ -196,3 +196,18 @@ test('channel and main video keep long multiline descriptions', async t => {
   assert.equal((await ch.json()).channel.description,description);
   assert.equal((await clip.json()).video.description,description);
 });
+
+test('home can respond with 12 unique videos while a second source is pending', {timeout:2500}, async t => {
+  let calls=0;
+  const primaryContents=Array.from({length:12},(_,i)=>({videoRenderer:{
+    videoId:'abcdefghij'+i.toString(16), title:{simpleText:'Clip '+i}
+  }}));
+  const data={contents:{twoColumnSearchResultsRenderer:{primaryContents}}};
+  t.mock.method(globalThis,'fetch',async () => {
+    if (++calls===2) return new Promise(()=>{});
+    return new Response('<script>var ytInitialData = '+JSON.stringify(data)+';</script>');
+  });
+  const response=await trending(ctx('trending?cat=all'));
+  assert.equal((await response.json()).items.length,12);
+  assert.equal(calls,2);
+});

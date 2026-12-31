@@ -9,11 +9,25 @@ import {
 } from './_innertube.js';
 import { biliHome } from './_bilibili.js';
 
-async function availableLists(tasks) {
-  const responses = await Promise.allSettled(tasks);
-  const lists = responses.filter(r => r.status === 'fulfilled').map(r => r.value);
-  if (!lists.length) throw new Error('Không tải được đề xuất YouTube');
-  return lists;
+async function availableLists(tasks, excluded) {
+  const lists = [];
+  const ids = new Set();
+  let timer;
+  let finish;
+  const enough = new Promise(resolve => { finish = resolve; });
+  const all = Promise.allSettled(tasks.map(async (task, i) => {
+    const list = await task;
+    lists[i] = list;
+    if (!excluded || timer) return;
+    for (const item of list) if (item.id && !excluded.has(item.id)) ids.add(item.id);
+    // Chờ thêm một chút để trộn các nguồn gần nhau, kể cả đề xuất cá nhân.
+    if (ids.size >= 12) timer = setTimeout(finish, 350);
+  }));
+  await Promise.race([all, enough]);
+  clearTimeout(timer);
+  const ready = lists.filter(Boolean);
+  if (!ready.length) throw new Error('Không tải được đề xuất YouTube');
+  return ready;
 }
 
 const CATEGORY_POOLS = {
@@ -246,7 +260,7 @@ export async function onRequestGet(context) {
       );
     }
 
-    const buckets = await availableLists(tasks);
+    const buckets = await availableLists(tasks, excludeSet);
 
     // Trộn xen kẽ (interleave) để cân bằng giữa đề xuất cá nhân + khám phá mới, lọc bỏ video đã xem
     const merged = [];

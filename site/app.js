@@ -109,6 +109,27 @@
   let currentCat = 'all';
   let currentNav = 'home';
   let lastSearchQuery = '';
+  // Bộ nhớ riêng của tab. Không lưu kết quả có cookie hoặc truy vấn lỗi.
+  const feedCache = new Map();
+  async function fetchFeed(url, signal, headers, key, refresh = false) {
+    const cacheKey = key && !headers['X-Bili-Cookie'] ? JSON.stringify([libKey(), key]) : null;
+    const hit = cacheKey && feedCache.get(cacheKey);
+    if (hit && !refresh && hit.expires > Date.now()) return hit.data;
+    if (cacheKey) feedCache.delete(cacheKey);
+    const response = await fetch(url, {signal, headers});
+    if (!response.ok) throw new Error(String(response.status));
+    const data = await response.json();
+    if (cacheKey && !signal.aborted && data?.ok && Array.isArray(data.items) && data.items.length) {
+      if (feedCache.size >= 20) feedCache.delete(feedCache.keys().next().value);
+      feedCache.set(cacheKey, {data, expires:Date.now() + 60000});
+    }
+    return data;
+  }
+
+  if (navigator.connection?.saveData || navigator.deviceMemory <= 2 || navigator.hardwareConcurrency <= 2) {
+    document.documentElement.classList.add('lite');
+  }
+
   let feedRequest;
   let feedView;
   function cancelFeed() {
@@ -525,9 +546,16 @@
 
   function renderGrid(items, emptyText, opts) {
     const append = Boolean(opts && opts.append);
-    if (!append) {
+    // Khi nguồn thứ hai trả về, thứ tự tương đối của nguồn đầu vẫn giữ nguyên.
+    const cards = opts?.searchCards;
+    function place(card, item, index) {
+      if (!cards) return videoGrid.appendChild(card);
+      cards.add(item);
+      videoGrid.insertBefore(card, videoGrid.children[index] || null);
+    }
+    if (!append && !cards?.size) {
       videoGrid.innerHTML = '';
-    } else {
+    } else if (append) {
       const oldMore = videoGrid.querySelector('.load-more-row');
       if (oldMore) oldMore.remove();
     }
@@ -539,6 +567,7 @@
     }
     for (let i = 0; i < items.length; i++) {
       const v = items[i];
+      if (cards?.has(v)) continue;
       if (v.isChannel) {
         const card = document.createElement('article');
         card.className = 'channel-card';
@@ -567,7 +596,7 @@
           subBtn.textContent = nowSub ? '✓ Đã đăng ký' : '🔔 Đăng ký';
         });
         card.addEventListener('click', () => openChannel(v.channelId || v.id, v.title, 'all'));
-        videoGrid.appendChild(card);
+        place(card, v, i);
         continue;
       }
 
@@ -643,7 +672,7 @@
           openVideo(v, { keepQueue: false });
         }
       });
-      videoGrid.appendChild(card);
+      place(card, v, i);
     }
   }
 
@@ -1815,12 +1844,12 @@
       const uniqueExclude = [...new Set(excludeIds)].slice(0, 42);
       if (uniqueExclude.length) qs.set('exclude', uniqueExclude.join(','));
 
-      const r = await fetch(`/api/trending?${qs.toString()}`, {
-        signal: request.signal,
-        headers: currentCat === 'bilibili' ? getBiliFetchHeaders() : {}
-      });
-      if (!r.ok) throw new Error(String(r.status));
-      const d = await r.json();
+      // Không dùng nonce ngẫu nhiên làm khóa. Tải thêm luôn lấy dữ liệu mới.
+      const key = append ? null : ['feed', currentCat, filters, histAndLiked.map(v => v?.id),
+        (lib.subs || []).map(s => s?.channelId),
+        recentSearches, (lib.history || []).slice(0, 12).map(v => v?.id)];
+      const d = await fetchFeed(`/api/trending?${qs}`, request.signal,
+        currentCat === 'bilibili' ? getBiliFetchHeaders() : {}, key, opts.forceFresh);
       if (request.signal.aborted) return;
       const items = (d && d.items) || [];
 
@@ -1949,6 +1978,7 @@
     const request = new AbortController();
     feedRequest = request;
     const results = new Map();
+    const searchCards = new Set();
     let painted = 0;
     const failed = new Set();
 
@@ -1978,7 +2008,7 @@
         painted = items.length;
         renderGrid(items, failed.size
           ? 'Chưa lấy được đủ kết quả. Vui lòng thử lại.'
-          : `Không tìm thấy kết quả cho “${escapeHtml(q)}”.`);
+          : `Không tìm thấy kết quả cho “${escapeHtml(q)}”.`, {searchCards});
       }
     }
 
@@ -1993,12 +2023,9 @@
       request.signal.addEventListener('abort', stop, { once: true });
       const timer = setTimeout(stop, 15000);
       try {
-        const response = await fetch(`/api/search?${qs}`, {
-          signal: controller.signal,
-          headers: source === 'bilibili' ? getBiliFetchHeaders() : {}
-        });
-        if (!response.ok) throw new Error(String(response.status));
-        const data = await response.json();
+        const url = `/api/search?${qs}`;
+        const data = await fetchFeed(url, controller.signal,
+          source === 'bilibili' ? getBiliFetchHeaders() : {}, url);
         if (!data.ok || !Array.isArray(data.items)) throw new Error('Invalid search response');
         results.set(source, data.items);
       } catch {

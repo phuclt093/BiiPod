@@ -596,3 +596,46 @@ test('special days, Tet precedence and returning to seasonal mode', t => {
     assert.equal(w.document.documentElement.dataset.skin,id,date);
   }
 });
+
+test('second source keeps the original search cards and interleaves results', async t => {
+  const {calls,$}=setup(t);
+  calls[1].reply([{id:'bili_v_123',title:'Anime'},{id:'bili_v_456',title:'Film'}]);
+  await tick();
+  const grid=$('videoGrid');
+  const [first,second]=grid.children;
+  calls[0].reply([{id:'abcdefghij1',title:'Clip'},{id:'abcdefghij2',title:'Music'}]);
+  await tick();
+  assert.equal(grid.children[1],first);
+  assert.equal(grid.children[3],second);
+  assert.match(grid.textContent,/Clip.*Anime.*Music.*Film/s);
+});
+
+test('cache reuses only successful searches and expires after one minute', async t => {
+  const {calls,$,w}=setup(t);
+  const submit=()=>$('searchForm').dispatchEvent(new w.Event('submit',{cancelable:true}));
+  calls[0].reply([{id:'abcdefghij1',title:'Clip'}]);
+  calls[1].reply(null);
+  await tick();
+  submit();
+  await tick();
+  assert.equal(calls.length,3);
+  assert.equal(calls[2].params.get('provider'),'bilibili');
+  assert.match($('videoGrid').textContent,/Clip/);
+  const now=w.Date.now();
+  w.Date.now=()=>now+61000;
+  submit();
+  assert.equal(calls.length,5);
+});
+
+test('returning to a category uses cache but changing recommendations bypasses it', async t => {
+  const {calls,$,w}=setup(t,'');
+  calls[0].reply([{id:'abcdefghij1',title:'First'}]);
+  await tick();
+  w.document.querySelector('#catChips [data-cat="all"]').click();
+  await tick();
+  assert.equal(calls.length,1);
+  assert.match($('videoGrid').textContent,/First/);
+  $('feedActions').querySelector('button').click();
+  assert.equal(calls.length,2);
+  assert.equal(calls[1].params.get('exclude'),'abcdefghij1');
+});
