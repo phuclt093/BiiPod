@@ -1902,7 +1902,7 @@
 
   async function runSearch(query, keepFilters = false) {
     const q = (query || '').trim();
-    if (!q) return;
+    if (!q) return goHomeSmooth();
     cancelFeed();
     searchDrop.classList.remove('open');
 
@@ -2199,6 +2199,9 @@
     if (e) e.preventDefault();
     searchInput.value = '';
     previousSource = null;
+    preserveNextSearchFilter = false;
+    searchDrop.classList.remove('open');
+    filterPanel?.classList.remove('open');
     if (searchProvider) searchProvider.value = 'all';
     lastSearchQuery = '';
     searchFilters = { upload: '', type: '', duration: '', sort: '' };

@@ -558,3 +558,41 @@ test('101 keeps timestamp and enables next when related videos arrive', async t 
   next.click();
   assert.match($('ytPlayerIframe').src,/abcdefghij2/);
 });
+
+test('blank submission resets the feed and cancels pending search', async t => {
+  const {w,$,calls}=setup(t);
+  for (const value of ['   ','']) {
+    $('searchInput').value=value;
+    $('searchDrop').classList.add('open');
+    $('searchForm').dispatchEvent(new w.Event('submit',{cancelable:true}));
+    assert.equal($('searchDrop').classList.contains('open'),false);
+    assert.equal($('searchInput').value,'');
+    assert.equal(w.location.search,'');
+    const req=calls.at(-1);
+    assert.equal(req.params.get('cat'),'all');
+    assert.equal(req.params.has('q'),false);
+    assert.equal(req.params.has('type'),false);
+    req.reply([{id:'abcdefghij1',title:'Đề xuất mới'}]);
+    await tick();
+    calls[0].reply([{id:'abcdefghij2',title:'Kết quả cũ'}]);
+    calls[1].reply([]);
+    await tick();
+    assert.match($('videoGrid').textContent,/Đề xuất mới/);
+    assert.doesNotMatch($('videoGrid').textContent,/Kết quả cũ/);
+  }
+});
+
+test('special days, Tet precedence and returning to seasonal mode', t => {
+  const {w,$}=setup(t);
+  for (const [date,id] of Object.entries({
+    '2027-02-12':'tet','2027-02-13':'winter','2027-02-14':'love',
+    '2029-02-14':'tet','2027-03-08':'flowers','2027-04-30':'vietnam',
+    '2027-05-01':'vietnam','2027-06-01':'kids','2027-09-01T16:59Z':'autumn',
+    '2027-09-01T17:00Z':'vietnam','2027-09-15':'moon','2028-10-03':'moon',
+    '2027-10-20':'flowers','2027-10-31':'spooky','2027-11-20':'teachers'
+  })) {
+    w.Date=class extends Date { constructor(...args){super(...(args.length?args:[date]));} };
+    $('skinGrid').firstElementChild.click();
+    assert.equal(w.document.documentElement.dataset.skin,id,date);
+  }
+});
