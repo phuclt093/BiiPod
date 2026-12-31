@@ -115,11 +115,19 @@
     const cacheKey = key && !headers['X-Bili-Cookie'] ? JSON.stringify([libKey(), key]) : null;
     const hit = cacheKey && feedCache.get(cacheKey);
     if (hit && !refresh && hit.expires > Date.now()) return hit.data;
-    if (cacheKey) feedCache.delete(cacheKey);
+    // Dùng bản cũ trong lúc làm mới cho lần mở tiếp theo, không đảo danh sách đang xem.
+    if (hit && !refresh && hit.expires + 120000 > Date.now()) {
+      if (!hit.pending) {
+        hit.pending = fetchFeed(url, signal, headers, key, true)
+          .catch(() => {}).finally(() => { hit.pending = null; });
+      }
+      return hit.data;
+    }
     const response = await fetch(url, {signal, headers});
     if (!response.ok) throw new Error(String(response.status));
     const data = await response.json();
     if (cacheKey && !signal.aborted && data?.ok && Array.isArray(data.items) && data.items.length) {
+      feedCache.delete(cacheKey);
       if (feedCache.size >= 20) feedCache.delete(feedCache.keys().next().value);
       feedCache.set(cacheKey, {data, expires:Date.now() + 60000});
     }
@@ -607,7 +615,7 @@
       const thumbSrc = v.thumb || (isBili ? 'icon.svg' : `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`);
       card.innerHTML = `
         <div class="thumb-wrap">
-          <img loading="${i < 4 && !append ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" src="${escapeHtml(thumbSrc)}" alt="" />
+          <img fetchpriority="${i < 2 && !append ? 'high' : 'auto'}" loading="${i < 4 && !append ? 'eager' : 'lazy'}" decoding="async" referrerpolicy="no-referrer" src="${escapeHtml(thumbSrc)}" alt="" />
           ${v.isShort ? '<span class="dur-badge">▶ Shorts</span>' : ''}
           ${isBili ? '<span class="bili-badge">Bilibili</span>' : ''}
           ${v.isPlaylist
@@ -677,6 +685,7 @@
   }
 
   function renderPlaylistsOverview() {
+    cancelFeed();
     const lib = loadLib();
     catChips.style.display = 'none';
     feedHeading.textContent = '📑 Danh sách phát của bạn';
@@ -739,6 +748,7 @@
   }
 
   function openPlaylistDetailView(plId) {
+    cancelFeed();
     feedView = { playlist:plId };
     currentNav = 'playlist-detail';
     activePlaylistViewId = plId;
@@ -879,6 +889,11 @@
   }
 
   async function renderSubscriptionsView(selectedChannelId = '') {
+    cancelFeed();
+    const profile = libKey();
+    const request = feedRequest = new AbortController();
+    const { signal } = request;
+    const stale = () => signal.aborted || profile !== libKey();
     const lib = loadLib();
     catChips.style.display = 'none';
     if (channelBanner) channelBanner.classList.remove('open');
@@ -923,7 +938,7 @@
         const pill = document.createElement('div');
         pill.className = 'sub-pill' + (selectedChannelId === key ? ' active' : '');
         const avHtml = ch.avatar
-          ? `<img src="${escapeHtml(ch.avatar)}" alt="" />`
+          ? `<img loading="lazy" decoding="async" src="${escapeHtml(ch.avatar)}" alt="" />`
           : `<span class="sub-pill-av">${escapeHtml((ch.name || 'K').charAt(0).toUpperCase())}</span>`;
         pill.innerHTML = `${avHtml}<span>${escapeHtml(ch.name)}</span><button type="button" class="sub-unsub" title="Hủy đăng ký">✕</button>`;
         pill.addEventListener('click', () => {
@@ -958,8 +973,9 @@
           const qs = new URLSearchParams({ tab: 'all' });
           if (target.channelId) qs.set('id', target.channelId);
           else qs.set('q', target.name);
-          const r = await fetch(`/api/channel?${qs.toString()}`);
+          const r = await fetch(`/api/channel?${qs.toString()}`, {signal});
           const d = await r.json();
+          if (stale()) return;
           if (d && d.ok && d.channel && d.channel.id && (!target.channelId || !target.avatar)) {
             const cur = loadLib();
             const found = cur.subs.find((s) => s.name === target.name);
@@ -971,44 +987,77 @@
           }
           renderGrid((d && d.items) || [], `Chưa có video mới từ ${escapeHtml(target.name)}.`);
         } catch (_) {
-          renderGrid([], 'Không tải được video của kênh.');
+          if (!stale()) renderGrid([], 'Không tải được video của kênh.');
         }
         return;
       }
     }
 
-    // Chế độ "Tất cả kênh": tự động giải mã channelId còn thiếu rồi gọi 1 request /api/channel?ids=...
-    videoGrid.innerHTML = '<div class="state-box" style="grid-column:1/-1;">Đang tổng hợp video mới nhất từ các kênh bạn đăng ký…</div>';
-    try {
-      const curLib = loadLib();
-      let updated = false;
-      const missing = curLib.subs.filter((s) => !s.channelId && s.name).slice(0, 4);
-      if (missing.length) {
-        await Promise.all(missing.map(async (s) => {
-          try {
-            const rr = await fetch(`/api/channel?q=${encodeURIComponent(s.name)}&tab=all`);
-            const dd = await rr.json();
-            if (dd && dd.ok && dd.channel && dd.channel.id) {
-              s.channelId = dd.channel.id;
-              if (dd.channel.avatar) s.avatar = dd.channel.avatar;
-              updated = true;
+    videoGrid.textContent = 'Đang tổng hợp video mới nhất từ các kênh bạn đăng ký…';
+    const more = document.createElement('button');
+    more.className = 'btn sm ghost';
+    feedActions.appendChild(more);
+    const seen = new Set();
+    let offset = 0;
+    async function loadBatch() {
+      if (stale() || more.disabled) return;
+      more.disabled = true;
+      more.textContent = 'Đang tải…';
+      const batch = lib.subs.slice(offset, offset + 8);
+      try {
+        const resolved = new Map();
+        for (let i = 0; i < batch.length; i += 4) {
+          const missing = batch.slice(i, i + 4).filter(ch => !ch.channelId && ch.name);
+          if (!missing.length) continue;
+          await Promise.all(missing.map(async ch => {
+            try {
+              const r = await fetch(`/api/channel?q=${encodeURIComponent(ch.name)}&tab=all`, {signal});
+              const d = await r.json();
+              if (d.ok && d.channel?.id) resolved.set(ch.name, d.channel);
+            } catch { /* Vẫn tải các kênh đã biết mã. */ }
+          }));
+          if (stale()) return;
+        }
+        if (resolved.size) {
+          const latest = loadLib();
+          for (const ch of latest.subs) {
+            const match = resolved.get(ch.name);
+            if (match && !ch.channelId) {
+              ch.channelId = match.id;
+              if (match.avatar) ch.avatar = match.avatar;
             }
-          } catch (_) {}
-        }));
-        if (updated) saveLib(curLib);
+          }
+          saveLib(latest);
+        }
+        const ids = batch.map(ch => ch.channelId || resolved.get(ch.name)?.id).filter(Boolean);
+        let items = [];
+        if (ids.length) {
+          const r = await fetch(`/api/channel?ids=${encodeURIComponent(ids.join(','))}`, {signal});
+          const d = await r.json();
+          if (stale()) return;
+          if (!r.ok || !d.ok || !Array.isArray(d.items)) throw new Error('channel');
+          items = d.items;
+        }
+        const append = seen.size > 0;
+        const fresh = items.filter(v => {
+          if (!v.id || seen.has(v.id)) return false;
+          seen.add(v.id);
+          return true;
+        });
+        renderGrid(fresh, 'Chưa tìm thấy video từ các kênh đã tải.', {append});
+        offset += batch.length;
+        if (offset >= lib.subs.length) more.remove();
+        else more.textContent = `Tải thêm kênh (${offset}/${lib.subs.length})`;
+      } catch {
+        if (stale()) return;
+        if (!seen.size) renderGrid([], 'Không tải được danh sách kênh.');
+        more.textContent = 'Thử tải lại nhóm kênh';
+      } finally {
+        more.disabled = false;
       }
-
-      const ids = curLib.subs.map((s) => s.channelId).filter(Boolean).slice(0, 8);
-      if (!ids.length) {
-        renderGrid([], 'Chưa lấy được mã kênh để tổng hợp — hãy bấm vào tên kênh ở thanh trên để mở.');
-        return;
-      }
-      const r = await fetch(`/api/channel?ids=${encodeURIComponent(ids.join(','))}`);
-      const d = await r.json();
-      renderGrid((d && d.items) || [], 'Các kênh bạn đăng ký chưa có video mới nào.');
-    } catch (_) {
-      renderGrid([], 'Lỗi kết nối khi tổng hợp feed Kênh đăng ký.');
     }
+    more.onclick = loadBatch;
+    await loadBatch();
   }
 
   /* ==================== TRÌNH PHÁT · MINIPLAYER PiP · QUEUE · AUTOPLAY ==================== */
@@ -1020,8 +1069,11 @@
     renderQueueBox();
   }
 
+  let renderedQueue, playingIndex;
   function renderQueueBox() {
     if (!queue.items.length || queue.index < 0) {
+      renderedQueue = null;
+      queueList.replaceChildren();
       queuePanel.style.display = 'none';
       return;
     }
@@ -1031,7 +1083,15 @@
     $('qShuffle').classList.toggle('on', queue.shuffle);
     $('qLoop').classList.toggle('on', queue.loop);
 
-    queueList.innerHTML = '';
+    if (renderedQueue === queue.items) {
+      queueList.children[playingIndex]?.classList.remove('playing');
+      queueList.children[queue.index]?.classList.add('playing');
+      playingIndex = queue.index;
+      return;
+    }
+    renderedQueue = queue.items;
+    playingIndex = queue.index;
+    queueList.replaceChildren();
     queue.items.forEach((v, idx) => {
       const el = document.createElement('div');
       el.className = 'rel-item' + (idx === queue.index ? ' playing' : '');
@@ -1177,12 +1237,12 @@
   }
 
   window.addEventListener('popstate', async ({state}) => {
-    if (shortsViewer.isOpen() && state?.page !== 'shorts') {
+    if (shortsViewer?.isOpen() && state?.page !== 'shorts') {
       shortsViewer.close();
       const after = afterShortsClose;
       afterShortsClose = null;
       if (after) { after(); return; }
-    } else if (state?.page === 'shorts' && !shortsViewer.isOpen()) {
+    } else if (state?.page === 'shorts' && !shortsViewer?.isOpen()) {
       openVideo({id:state.id, isShort:true}, {fromHistory:true});
       return;
     }
@@ -2673,7 +2733,8 @@
   // Một Shorts mỗi màn hình: lăn chuột, vuốt hoặc phím ↑/↓ để chuyển, bấm vào video để dừng/phát.
   // Lớp phủ trong suốt nằm trên iframe để bánh xe chuột không bị YouTube nuốt mất.
   let afterShortsClose = null;
-  const shortsViewer = (() => {
+  let shortsViewer;
+  function createShortsViewer() {
     const root = document.createElement('div');
     root.id = 'shortsViewer';
     root.className = 'shorts-viewer';
@@ -3071,7 +3132,7 @@
       openAt, close, go, togglePlay, toggleMute,
       isOpen: () => open
     };
-  })();
+  }
 
   function shortsFromGrid() {
     return [...videoGrid.querySelectorAll('.short-card')]
@@ -3098,13 +3159,14 @@
       url.searchParams.set('v', startVideo.id);
       history.pushState({ page:'shorts', id:startVideo.id }, '', url);
     } catch (_) {}
+    shortsViewer ??= createShortsViewer();
     shortsViewer.openAt(items, startVideo.id, more);
   }
 
   // Phím tắt riêng khi đang xem Shorts (bắt ở window để chạy trước bộ phím của trình phát thường).
   window.addEventListener('keydown', (e) => {
     if ($('skins').open) return;
-    if (!shortsViewer.isOpen()) return;
+    if (!shortsViewer?.isOpen()) return;
     const tag = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
     const handled = () => { e.preventDefault(); e.stopPropagation(); };
@@ -3118,7 +3180,7 @@
 
   // Đóng qua history.back() để nút Back của trình duyệt và nút ← trong Shorts cùng một đường.
   function closeShortsViewer(after) {
-    if (!shortsViewer.isOpen()) return;
+    if (!shortsViewer?.isOpen()) return;
     if (history.state?.page === 'shorts') {
       afterShortsClose = after || null;
       history.back();

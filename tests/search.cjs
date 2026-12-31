@@ -661,3 +661,71 @@ test('web assets use the same release in HTML and the offline cache', () => {
     assert.ok(sw.includes("'/" + asset + "'"), asset);
   }
 });
+
+test('subscriptions cancel both aggregate and single channel requests on navigation', async t => {
+  const {calls,w,$}=setup(t,'');
+  w.localStorage.setItem('biipod_lib_guest',JSON.stringify({subs:[{name:'Demo',channelId:'UC1'}],history:[{id:'abcdefghij1',title:'History'}]}));
+  w.document.querySelector('[data-nav=subs]').click();
+  const batch=calls.at(-1);
+  $('subsStrip').children[1].click();
+  const single=calls.at(-1);
+  w.document.querySelector('[data-nav=history]').click();
+  for(const call of [batch,single]){
+    assert.ok(call.opts.signal.aborted);
+    call.reply([{id:'abcdefghij2',title:'Stale'}]);
+  }
+  await tick();
+  assert.match($('videoGrid').textContent,/History/);
+  assert.doesNotMatch($('videoGrid').textContent,/Stale/);
+});
+
+test('subscriptions paginate eight channels at a time and skip duplicate videos', async t => {
+  const {calls,w,$}=setup(t,'');
+  const subs=Array.from({length:10},(_,i)=>({channelId:'UC'+i,name:'Demo '+i}));
+  w.localStorage.setItem('biipod_lib_guest',JSON.stringify({subs}));
+  w.document.querySelector('[data-nav=subs]').click();
+  assert.equal(calls.at(-1).params.get('ids').split(',').length,8);
+  const first={id:'abcdefghij1',title:'First'};
+  calls.at(-1).reply([first]);
+  await tick();
+  $('feedActions').lastChild.click();
+  assert.equal(calls.at(-1).params.get('ids'),'UC8,UC9');
+  calls.at(-1).reply([first,{id:'abcdefghij2',title:'Second'}]);
+  await tick();
+  assert.equal($('videoGrid').children.length,2);
+  assert.match($('videoGrid').textContent,/First.*Second/s);
+});
+
+test('queue rows survive next and loop, clear releases rows, viewer is lazy', t => {
+  const {w,$}=setup(t,'');
+  assert.equal($('shortsViewer'),null);
+  const later=[1,2].map(i=>({id:'abcdefghij'+i,title:'Clip '+i}));
+  w.localStorage.setItem('biipod_lib_guest',JSON.stringify({later}));
+  w.document.querySelector('[data-nav=watchlater]').click();
+  $('feedActions').firstChild.click();
+  const row=$('queueList').children[1];
+  $('qNext').click();
+  $('qLoop').click();
+  assert.equal($('queueList').querySelector('.playing'),row);
+  assert.equal($('queuePos').textContent,'2 / 2');
+  $('qClear').click();
+  assert.equal($('queueList').children.length,0);
+});
+
+test('stale category appears immediately and refreshes for next visit', async t => {
+  const {calls,$,w}=setup(t,'');
+  const revisit=()=>w.document.querySelector('#catChips [data-cat=all]').click();
+  calls[0].reply([{id:'abcdefghij1',title:'Old'}]);
+  await tick();
+  const now=w.Date.now();
+  w.Date.now=()=>now+61000;
+  revisit();
+  await tick();
+  assert.match($('videoGrid').textContent,/Old/);
+  calls[1].reply([{id:'abcdefghij2',title:'New'}]);
+  await tick();
+  revisit();
+  await tick();
+  assert.equal(calls.length,2);
+  assert.match($('videoGrid').textContent,/New/);
+});

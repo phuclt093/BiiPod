@@ -819,3 +819,10 @@ html.shorts-open, html.shorts-open body { overflow: hidden; overscroll-behavior:
 .lite :is(.vcard,.channel-card,.loading-card,.sv-card) { animation:none }
 .lite .vcard:hover .thumb-wrap img { transform:none; transition:none }
 .lite :is(.topbar,.dur-badge,.sv-icon-btn,.sv-act-ic),.lite #skins::backdrop { backdrop-filter:none }
+
+/* Bỏ qua bố cục con của các thẻ ngoài màn hình khi danh sách dài. */
+.grid > .vcard:nth-child(n+25) {
+  content-visibility:auto;
+  contain-intrinsic-block-size:auto 250px;
+}
+.grid > .short-card:nth-child(n+25) { contain-intrinsic-block-size:auto 480px }
