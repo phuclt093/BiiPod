@@ -649,3 +649,15 @@ test('returning to a category uses cache but changing recommendations bypasses i
   assert.equal(calls.length,2);
   assert.equal(calls[1].params.get('exclude'),'abcdefghij1');
 });
+
+test('web assets use the same release in HTML and the offline cache', () => {
+  const html = fs.readFileSync('site/index.html', 'utf8');
+  const sw = fs.readFileSync('site/sw.js', 'utf8');
+  const version = html.match(/WEB v(\d+)/)[1];
+  assert.ok(sw.includes("biipod-shell-v" + version + "'"));
+  for (const name of ['styles.css', 'skins.js', 'app.js']) {
+    const asset = name + '?v=' + version;
+    assert.ok(html.includes('="' + asset + '"'), asset);
+    assert.ok(sw.includes("'/" + asset + "'"), asset);
+  }
+});

@@ -1,5 +1,5 @@
-const CACHE_NAME = 'biipod-shell-v25';
-const SHELL = ['/', '/index.html', '/styles.css', '/app.js', '/skins.js', '/icon.svg', '/download.html'];
+const CACHE_NAME = 'biipod-shell-v26';
+const SHELL = ['/', '/index.html', '/styles.css?v=26', '/app.js?v=26', '/skins.js?v=26', '/icon.svg', '/download.html'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL)).catch(() => {}));
