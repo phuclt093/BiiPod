@@ -116,7 +116,7 @@ private fun RailButton(
         shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (active) SurfaceElevated else Color.Transparent,
-            focusedContainerColor = Color.White,
+            focusedContainerColor = TextMain,
         ),
         modifier = Modifier
             .fillMaxWidth()

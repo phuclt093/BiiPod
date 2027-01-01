@@ -70,6 +70,9 @@ private enum class HudSubPanel { NONE, SETTINGS, PLAYLIST }
 fun BiiPodPlayerScreen(
     video: VideoItem,
     playlistQueue: List<VideoItem> = emptyList(),
+    compact: Boolean,
+    onMinimize: () -> Unit,
+    onExpand: () -> Unit,
     onExit: () -> Unit,
     onPick: (VideoItem, List<VideoItem>) -> Unit,
     onOpenChannel: (String, String) -> Unit = { _, _ -> },
@@ -136,7 +139,7 @@ fun BiiPodPlayerScreen(
     val relatedFocus = remember { FocusRequester() }
     var autoRetriedStall by remember(video.id) { mutableStateOf(false) }
 
-    BackHandler {
+    BackHandler(enabled = !compact) {
         when {
             subPanel != HudSubPanel.NONE -> subPanel = HudSubPanel.NONE
             showRelated -> showRelated = false
@@ -373,7 +376,8 @@ fun BiiPodPlayerScreen(
         }
     }
 
-    LaunchedEffect(showControls, subPanel, showRelated, upNextList.size) {
+    LaunchedEffect(compact, showControls, subPanel, showRelated, upNextList.size) {
+        if (compact) return@LaunchedEffect
         when {
             showRelated && upNextList.isNotEmpty() -> {
                 delay(60)
@@ -396,8 +400,9 @@ fun BiiPodPlayerScreen(
             .fillMaxSize()
             .background(Color.Black)
             .focusRequester(rootFocus)
-            .focusable()
+            .focusable(enabled = !compact)
             .onPreviewKeyEvent { event ->
+                if (compact) return@onPreviewKeyEvent false
                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 hudTick++
 
@@ -496,6 +501,8 @@ fun BiiPodPlayerScreen(
                     PlayerView(c).apply {
                         player = exo
                         useController = false
+                        isFocusable = false
+                        descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
                         setShutterBackgroundColor(android.graphics.Color.BLACK)
                     }
                 },
@@ -520,6 +527,26 @@ fun BiiPodPlayerScreen(
                     )
                 }
             }
+        }
+
+        if (compact) {
+            Column(
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                    .background(Color(0xC9090B11)).padding(6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                if (errorText != null || isBuffering) {
+                    Text(if (errorText != null) "Mở rộng để thử lại" else "Đang tải…", color = Color.White, fontSize = 12.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CompactPill("Mở", false, onExpand)
+                    CompactPill(if (isPlaying) "Ⅱ" else "▶", false, {
+                        if (exo.playWhenReady) exo.pause() else exo.play()
+                    })
+                    CompactPill("Đóng", false, onExit)
+                }
+            }
+            return@Box
         }
 
         // Góc trên phải: Thông báo nhỏ gọn (Đang tải đệm… / +10s / Đã lưu Playlist) — không che video!
@@ -953,6 +980,11 @@ fun BiiPodPlayerScreen(
                                 subPanel = if (subPanel == HudSubPanel.PLAYLIST) HudSubPanel.NONE else HudSubPanel.PLAYLIST
                             },
                         )
+                        CompactPill("Thu nhỏ", false, {
+                            subPanel = HudSubPanel.NONE
+                            showControls = false
+                            onMinimize()
+                        })
                         if (upNextList.isNotEmpty()) {
                             CompactPill(
                                 label = "▼ Gợi ý",

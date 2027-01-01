@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.map
 private val Context.biipodPrefs by preferencesDataStore(name = "biipod_settings")
 
 data class AppSettingsSnapshot(
+    val seasonal: Boolean = true,
+    val largeCards: Boolean = false,
+    val lightTheme: Boolean = false,
     val mode: SourceMode = SourceMode.DIRECT,
     val serverUrl: String = "",
     val updateUrl: String = "",
@@ -29,6 +32,9 @@ const val DEFAULT_OVERSCAN = 5
 val OVERSCAN_OPTIONS = listOf(0, 3, 5, 8)
 
 object BiiPodSettings {
+    private val KEY_SEASONAL = booleanPreferencesKey("seasonal")
+    private val KEY_LARGE = booleanPreferencesKey("large_cards")
+    private val KEY_LIGHT = booleanPreferencesKey("light_theme")
     private val KEY_MODE = stringPreferencesKey("source_mode")
     private val KEY_SERVER = stringPreferencesKey("server_url")
     private val KEY_UPDATE_URL = stringPreferencesKey("update_url")
@@ -42,6 +48,9 @@ object BiiPodSettings {
     fun observe(ctx: Context): Flow<AppSettingsSnapshot> =
         ctx.applicationContext.biipodPrefs.data.map { p ->
             AppSettingsSnapshot(
+                seasonal = p[KEY_SEASONAL] ?: true,
+                largeCards = p[KEY_LARGE] ?: false,
+                lightTheme = p[KEY_LIGHT] ?: false,
                 mode = SourceMode.fromKey(p[KEY_MODE]),
                 serverUrl = p[KEY_SERVER].orEmpty(),
                 updateUrl = p[KEY_UPDATE_URL].orEmpty(),
@@ -57,6 +66,18 @@ object BiiPodSettings {
 
     suspend fun setOverscanPercent(ctx: Context, percent: Int) {
         ctx.applicationContext.biipodPrefs.edit { it[KEY_OVERSCAN] = percent.coerceIn(0, 10) }
+    }
+
+    suspend fun setSeasonal(ctx: Context, enabled: Boolean) {
+        ctx.biipodPrefs.edit { it[KEY_SEASONAL] = enabled }
+    }
+
+    suspend fun setLargeCards(ctx: Context, large: Boolean) {
+        ctx.biipodPrefs.edit { it[KEY_LARGE] = large }
+    }
+
+    suspend fun setLightTheme(ctx: Context, light: Boolean) {
+        ctx.biipodPrefs.edit { it[KEY_LIGHT] = light }
     }
 
     suspend fun setMode(ctx: Context, mode: SourceMode) {

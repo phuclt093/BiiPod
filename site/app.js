@@ -1070,6 +1070,22 @@
   }
 
   let renderedQueue, playingIndex;
+  function markPlaying() {
+    const previous = queueList.children[playingIndex];
+    previous?.classList.remove('playing');
+    previous?.removeAttribute('aria-current');
+    playingIndex = queue.index;
+    const current = queueList.children[playingIndex];
+    if (!current) return;
+    current.classList.add('playing');
+    current.setAttribute('aria-current', 'true');
+    if (queueList.contains(document.activeElement) && document.activeElement !== current) return;
+    const bounds = queueList.getBoundingClientRect();
+    const row = current.getBoundingClientRect();
+    if (row.top < bounds.top) queueList.scrollTop += row.top - bounds.top;
+    else if (row.bottom > bounds.bottom) queueList.scrollTop += row.bottom - bounds.bottom;
+  }
+
   function renderQueueBox() {
     if (!queue.items.length || queue.index < 0) {
       renderedQueue = null;
@@ -1084,20 +1100,19 @@
     $('qLoop').classList.toggle('on', queue.loop);
 
     if (renderedQueue === queue.items) {
-      queueList.children[playingIndex]?.classList.remove('playing');
-      queueList.children[queue.index]?.classList.add('playing');
-      playingIndex = queue.index;
+      if (playingIndex !== queue.index) markPlaying();
       return;
     }
     renderedQueue = queue.items;
     playingIndex = queue.index;
     queueList.replaceChildren();
     queue.items.forEach((v, idx) => {
-      const el = document.createElement('div');
+      const el = document.createElement('button');
+      el.type = 'button';
       el.className = 'rel-item' + (idx === queue.index ? ' playing' : '');
       el.innerHTML = `
         <div class="rel-thumb">
-          <img loading="lazy" referrerpolicy="no-referrer" src="${v.thumb || (isBiliId(v.id) ? 'icon.svg' : `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`)}" alt="" />
+          <img loading="lazy" referrerpolicy="no-referrer" src="${escapeHtml(v.thumb || (isBiliId(v.id) ? 'icon.svg' : `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`))}" alt="" />
           ${v.duration ? `<span class="dur-badge">${escapeHtml(v.duration)}</span>` : ''}
         </div>
         <div>
@@ -1112,6 +1127,7 @@
       });
       queueList.appendChild(el);
     });
+    markPlaying();
   }
 
   function playNextVideo() {
@@ -3205,6 +3221,15 @@
       return;
     }
     if (typing) return;
+    if (queueList.contains(document.activeElement)) {
+      if (e.key === 'Enter' || e.key === ' ') return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const row = document.activeElement;
+        (e.key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling)?.focus();
+        return;
+      }
+    }
 
     // Điều khiển chuẩn YouTube cho trình phát HTML5 trực tiếp (vượt lỗi Firefox thanh tua ăn phím Lên/Xuống)
     const vEl = playerFrame ? playerFrame.querySelector('video') : null;

@@ -53,6 +53,10 @@ import com.biipod.tv.ui.theme.BorderSubtle
 import com.biipod.tv.ui.theme.Surface
 import com.biipod.tv.ui.theme.TextMain
 import com.biipod.tv.ui.theme.TextSub
+import com.biipod.tv.data.SearchResponse
+import com.biipod.tv.data.HOME_FILTER_TOPICS
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -90,6 +94,7 @@ fun SearchScreen(
     var results by remember { mutableStateOf(saved.results) }
     var channels by remember { mutableStateOf(saved.channels) }
     var kind by remember { mutableStateOf(saved.kind) }
+    var searchJob by remember { mutableStateOf<Job?>(null) }
     var searching by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var fieldFocused by remember { mutableStateOf(false) }
@@ -118,7 +123,15 @@ fun SearchScreen(
 
     fun executeSearch(keyword: String, targetProvider: SearchProvider = provider) {
         val q = keyword.trim()
-        if (q.isEmpty() || searching) return
+        searchJob?.cancel()
+        results = emptyList()
+        channels = emptyList()
+        if (q.isEmpty() && kind == SearchKind.CHANNEL) {
+            searching = false
+            message = "Nhập tên kênh cần tìm."
+            lastSearched = null
+            return
+        }
         lastSearched = q
         field = TextFieldValue(q, TextRange(q.length))
         suggestions = emptyList()
@@ -130,9 +143,18 @@ fun SearchScreen(
         searching = true
         message = null
         keyboard?.hide()
-        scope.launch {
+        searchJob = scope.launch {
             try {
-                val resp = BiiPodRepository.search(ctx, q, targetProvider, wantChannels, wantShorts)
+                val resp = if (q.isBlank()) {
+                    val key = when {
+                        targetProvider == SearchProvider.BILIBILI -> "bilibili"
+                        wantShorts -> "shorts"
+                        else -> "trending"
+                    }
+                    val feed = BiiPodRepository.feed(ctx, HOME_FILTER_TOPICS.first { it.key == key })
+                    SearchResponse(videos = feed.videos, error = feed.error)
+                } else BiiPodRepository.search(ctx, q, targetProvider, wantChannels, wantShorts)
+                if (!isActive) return@launch
                 results = if (wantChannels) emptyList() else resp.videos
                 channels = resp.channels
                 if (resp.error != null) {
@@ -142,12 +164,13 @@ fun SearchScreen(
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
+                if (!isActive) return@launch
                 results = emptyList()
                 channels = emptyList()
                 message = "Lỗi tìm kiếm: ${e.message ?: e.javaClass.simpleName}"
             } finally {
                 // Luôn mở khoá: trước đây lỗi bất ngờ làm nút kẹt "Đang tìm…" và chặn mọi lần tìm sau.
-                searching = false
+                if (isActive) searching = false
             }
         }
     }
@@ -202,16 +225,15 @@ fun SearchScreen(
                 val active = p == provider
                 Button(
                     onClick = {
-                        if (searching) return@Button
                         if (p == SearchProvider.BILIBILI) kind = SearchKind.VIDEO
                         provider = p
-                        if (query.isNotBlank()) executeSearch(query, p)
+                        if (query.isNotBlank() || lastSearched != null || results.isNotEmpty()) executeSearch(query, p)
                     },
                     colors = ButtonDefaults.colors(
                         containerColor = if (active) Accent else Surface,
-                        contentColor = Color.White,
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color.Black,
+                        contentColor = if (active) Bg else TextMain,
+                        focusedContainerColor = TextMain,
+                        focusedContentColor = Bg,
                     ),
                 ) { Text(p.label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
             }
@@ -221,15 +243,14 @@ fun SearchScreen(
                     val active = kind == option
                     Button(
                         onClick = {
-                            if (searching) return@Button
                             kind = option
-                            if (query.isNotBlank()) executeSearch(query, provider)
+                            if (query.isNotBlank() || lastSearched != null || results.isNotEmpty()) executeSearch(query, provider)
                         },
                         colors = ButtonDefaults.colors(
                             containerColor = if (active) Accent else Surface,
-                            contentColor = Color.White,
-                            focusedContainerColor = Color.White,
-                            focusedContentColor = Color.Black,
+                            contentColor = if (active) Bg else TextMain,
+                            focusedContainerColor = TextMain,
+                            focusedContentColor = Bg,
                         ),
                     ) { Text(option.label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
                 }
@@ -288,8 +309,8 @@ fun SearchScreen(
                 colors = ButtonDefaults.colors(
                     containerColor = Accent,
                     contentColor = Color.White,
-                    focusedContainerColor = Color.White,
-                    focusedContentColor = Color.Black,
+                    focusedContainerColor = TextMain,
+                    focusedContentColor = Bg,
                 ),
             ) {
                 Text(if (searching) "Đang tìm…" else "Tìm", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
@@ -359,6 +380,10 @@ fun SearchScreen(
                 }
             }
         } else if (results.isNotEmpty() || channels.isNotEmpty()) {
+            if (lastSearched.isNullOrBlank()) {
+                Text("Gợi ý cho bạn", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+            }
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 164.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),

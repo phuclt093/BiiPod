@@ -172,7 +172,7 @@ fun UpdateScreen(onClose: () -> Unit) {
                         Button(
                             onClick = onClose,
                             modifier = Modifier.focusRequester(primaryFocus),
-                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black),
+                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = TextMain, focusedContentColor = Bg),
                         ) { Text("Đóng", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
 
                         Button(
@@ -207,7 +207,7 @@ fun UpdateScreen(onClose: () -> Unit) {
                         Button(
                             onClick = { startDownload(s.manifest) },
                             modifier = Modifier.focusRequester(primaryFocus),
-                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black),
+                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = TextMain, focusedContentColor = Bg),
                         ) { Text("⬇ Cập nhật ngay", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
 
                         Button(
@@ -255,7 +255,7 @@ fun UpdateScreen(onClose: () -> Unit) {
                                 }
                             },
                             modifier = Modifier.focusRequester(primaryFocus),
-                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black),
+                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = TextMain, focusedContentColor = Bg),
                         ) {
                             Text(
                                 if (s.needsPermission) "Cấp quyền & Cài đặt" else "Cài đặt ngay",
@@ -277,7 +277,7 @@ fun UpdateScreen(onClose: () -> Unit) {
                         Button(
                             onClick = { checkNow() },
                             modifier = Modifier.focusRequester(primaryFocus),
-                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black),
+                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = TextMain, focusedContentColor = Bg),
                         ) { Text("Thử lại", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
 
                         Button(

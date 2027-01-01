@@ -75,7 +75,7 @@ fun VideoCard(
             border = ClickableSurfaceDefaults.border(
                 border = Border.None,
                 focusedBorder = Border(
-                    border = BorderStroke(3.dp, Color.White),
+                    border = BorderStroke(3.dp, Accent),
                     inset = 0.dp,
                     shape = shape,
                 ),
@@ -138,13 +138,13 @@ fun VideoCard(
 
         Text(
             text = item.title,
-            color = if (focused) Color.White else TextMain,
-            fontSize = 14.sp,
+            color = if (focused) Accent else TextMain,
+            fontSize = if (width >= 215) 16.sp else 14.sp,
             fontWeight = if (focused) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             minLines = 2,
-            lineHeight = 17.sp,
+            lineHeight = if (width >= 215) 20.sp else 17.sp,
         )
         Row(
             modifier = Modifier.padding(top = 2.dp),
@@ -152,14 +152,14 @@ fun VideoCard(
         ) {
             if (item.author.name.isNotBlank()) {
                 Text(
-                    item.author.name, color = Color(0xFFFFBD98), fontSize = 12.sp,
+                    item.author.name, color = Accent, fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
             }
             if (item.viewsText.isNotBlank()) {
-                Text(item.viewsText, color = if (focused) Color.White else TextSub, fontSize = 12.sp, maxLines = 1)
+                Text(item.viewsText, color = if (focused) TextMain else TextSub, fontSize = 12.sp, maxLines = 1)
             }
         }
     }

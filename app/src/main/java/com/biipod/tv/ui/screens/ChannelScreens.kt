@@ -118,9 +118,9 @@ fun ChannelScreen(
                     modifier = Modifier.focusRequester(firstFocus),
                     colors = ButtonDefaults.colors(
                         containerColor = if (subscribed) SurfaceElevated else Accent,
-                        contentColor = Color.White,
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color.Black,
+                        contentColor = if (subscribed) TextMain else Bg,
+                        focusedContainerColor = TextMain,
+                        focusedContentColor = Bg,
                     ),
                 ) { Text(if (subscribed) "✓ Đã đăng ký" else "+ Đăng ký", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
@@ -134,9 +134,9 @@ fun ChannelScreen(
                         onClick = { onTab(t) },
                         colors = ButtonDefaults.colors(
                             containerColor = if (active) Accent else CardSurface,
-                            contentColor = Color.White,
-                            focusedContainerColor = Color.White,
-                            focusedContentColor = Color.Black,
+                            contentColor = if (active) Bg else TextMain,
+                            focusedContainerColor = TextMain,
+                            focusedContentColor = Bg,
                         ),
                     ) { Text(t.label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal) }
                 }

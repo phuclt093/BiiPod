@@ -110,7 +110,7 @@ fun LibraryScreen(
                 if (activeTab == "playlists") {
                     Button(
                         onClick = { showCreateBox = !showCreateBox },
-                        colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black),
+                        colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = TextMain, focusedContentColor = Bg),
                     ) { Text(if (showCreateBox) "Đóng" else "+ Tạo danh sách phát", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                 } else {
                     val curLocal = when (activeTab) {
@@ -149,9 +149,9 @@ fun LibraryScreen(
                     onClick = { activeTab = key },
                     colors = ButtonDefaults.colors(
                         containerColor = if (selected) Accent else Surface,
-                        contentColor = Color.White,
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color.Black,
+                        contentColor = if (selected) Bg else TextMain,
+                        focusedContainerColor = TextMain,
+                        focusedContentColor = Bg,
                     ),
                 ) { Text(if (count > 0) "$label ($count)" else label, fontSize = 13.sp) }
             }
@@ -210,7 +210,7 @@ fun LibraryScreen(
                                 toast = "✓ Đã tạo danh sách: ${pl.name}"
                             }
                         },
-                        colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black),
+                        colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = TextMain, focusedContentColor = Bg),
                     ) { Text("Tạo ngay", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
                 }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -241,7 +241,7 @@ fun LibraryScreen(
                         Text("Bấm '+ Tạo danh sách phát' hoặc bấm '+ List' khi đang xem video để lưu.", color = TextSub, fontSize = 14.sp)
                         Button(
                             onClick = { showCreateBox = true },
-                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black),
+                            colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = TextMain, focusedContentColor = Bg),
                         ) { Text("+ Tạo danh sách phát đầu tiên") }
                     }
                 }
@@ -268,7 +268,7 @@ fun LibraryScreen(
                         if (pl.items.isNotEmpty()) {
                             Button(
                                 onClick = { onPick(pl.items.first(), pl.items) },
-                                colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black),
+                                colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = TextMain, focusedContentColor = Bg),
                             ) { Text("▶ Phát tất cả (${pl.items.size} video)", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                         }
                         Button(

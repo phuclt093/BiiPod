@@ -214,9 +214,9 @@ fun AccountScreen(settings: AppSettingsSnapshot) {
                                 },
                                 colors = ButtonDefaults.colors(
                                     containerColor = if (cur) Accent else Surface,
-                                    contentColor = Color.White,
-                                    focusedContainerColor = Color.White,
-                                    focusedContentColor = Color.Black,
+                                    contentColor = if (cur) Bg else TextMain,
+                                    focusedContainerColor = TextMain,
+                                    focusedContentColor = Bg,
                                 ),
                             ) { Text("${acc.name} (${acc.identifier})", fontSize = 13.sp) }
                         }
@@ -232,9 +232,9 @@ fun AccountScreen(settings: AppSettingsSnapshot) {
                     onClick = { tab = "qr" },
                     colors = ButtonDefaults.colors(
                         containerColor = if (tab == "qr") Accent else Surface,
-                        contentColor = Color.White,
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color.Black,
+                        contentColor = if (tab == "qr") Bg else TextMain,
+                        focusedContainerColor = TextMain,
+                        focusedContentColor = Bg,
                     ),
                 ) { Text("📱 Quét mã QR (Google / SĐT)", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
 
@@ -242,9 +242,9 @@ fun AccountScreen(settings: AppSettingsSnapshot) {
                     onClick = { tab = "phone" },
                     colors = ButtonDefaults.colors(
                         containerColor = if (tab == "phone") Accent else Surface,
-                        contentColor = Color.White,
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color.Black,
+                        contentColor = if (tab == "phone") Bg else TextMain,
+                        focusedContainerColor = TextMain,
+                        focusedContentColor = Bg,
                     ),
                 ) { Text("📞 Nhập SĐT / Gmail trực tiếp", fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
             }
@@ -324,7 +324,7 @@ fun AccountScreen(settings: AppSettingsSnapshot) {
                                 displayName = ""
                             }
                         },
-                        colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = Color.White, focusedContentColor = Color.Black),
+                        colors = ButtonDefaults.colors(containerColor = Accent, contentColor = Color.White, focusedContainerColor = TextMain, focusedContentColor = Bg),
                     ) { Text("Đăng nhập ngay", fontSize = 15.sp, fontWeight = FontWeight.SemiBold) }
                 }
             }

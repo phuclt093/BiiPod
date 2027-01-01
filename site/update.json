@@ -1,6 +1,6 @@
 {
-    "version": "1.1.7",
-    "versionCode": 14,
-    "apkUrl": "https://biipod.pages.dev/BiiPod-TV-latest.apk?v=14",
-    "notes": "BiiPod TV 1.1.7 – Thêm mục Mới nhất và Danh sách phát trên trang kênh. Giữ tab và playlist khi quay lại sau khi xem video."
+    "version": "1.1.8",
+    "versionCode": 15,
+    "apkUrl": "https://biipod.pages.dev/BiiPod-TV-latest.apk?v=15",
+    "notes": "BiiPod TV 1.1.8 – Thu nhỏ video khi duyệt, giao diện sáng/tối, thẻ video lớn hoặc gọn, trang trí ngày lễ và gợi ý khi tìm kiếm trống."
 }

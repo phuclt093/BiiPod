@@ -90,6 +90,53 @@ fun SettingsScreen(
             }
         }
 
+        item {
+            SettingCard(
+                title = "Giao diện",
+                desc = "Chọn màu nền cho TV. Trình phát luôn dùng nền tối.",
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    listOf(false, true).forEach { light ->
+                        OptionBtn(
+                            label = if (light) "Sáng" else "Tối",
+                            active = settings.lightTheme == light,
+                            onClick = { scope.launch { BiiPodSettings.setLightTheme(ctx, light) } },
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingCard(
+                title = "Kích thước video trên trang chủ",
+                desc = "Chọn thẻ lớn để đọc tiêu đề từ xa hoặc thẻ gọn để xem nhiều video hơn.",
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    listOf(false, true).forEach { large ->
+                        OptionBtn(
+                            label = if (large) "Lớn" else "Gọn",
+                            active = settings.largeCards == large,
+                            onClick = { scope.launch { BiiPodSettings.setLargeCards(ctx, large) } },
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SettingCard(
+                title = "Trang trí ngày lễ",
+                desc = "Hiện họa tiết trên trang chủ theo lịch Việt Nam, giữ nguyên màu nền đã chọn.",
+            ) {
+                OptionBtn(
+                    label = if (settings.seasonal) "Đang bật" else "Đang tắt",
+                    active = settings.seasonal,
+                    onClick = { scope.launch { BiiPodSettings.setSeasonal(ctx, !settings.seasonal) } },
+                )
+            }
+        }
+
         // 2. Căn khung hình (overscan)
         item {
             SettingCard(
@@ -268,9 +315,9 @@ private fun OptionBtn(
         onClick = onClick,
         colors = ButtonDefaults.colors(
             containerColor = if (active) Accent else Bg,
-            contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
+            contentColor = if (active) Bg else TextMain,
+            focusedContainerColor = TextMain,
+            focusedContentColor = Bg,
         ),
     ) {
         Text(label, fontSize = 13.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)

@@ -429,8 +429,13 @@ nav.suite a.on { background: rgba(255,59,92,.18); color: #ff7a59; border: 1px so
   display: grid; grid-template-columns: 128px 1fr; gap: 9px; cursor: pointer;
   padding: 5px; border-radius: 10px; transition: background .14s;
 }
-.rel-item:hover { background: var(--panel); }
-.rel-item.playing { background: rgba(255,59,92,.16); border: 1px solid rgba(255,59,92,.4); }
+#queueList button.rel-item {
+  flex: none; width: 100%; background: transparent; border: 1px solid transparent;
+  color: inherit; font: inherit; text-align: left;
+}
+#queueList button.rel-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#queueList button.rel-item:hover, .rel-item:hover { background: var(--panel); }
+#queueList button.rel-item.playing, .rel-item.playing { background: rgba(255,59,92,.16); border: 1px solid rgba(255,59,92,.4); }
 .rel-thumb { position: relative; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #000; }
 .rel-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .rel-title {

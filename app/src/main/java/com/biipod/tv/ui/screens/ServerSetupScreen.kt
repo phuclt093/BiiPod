@@ -128,8 +128,8 @@ fun ServerSetupScreen(
                     colors = ButtonDefaults.colors(
                         containerColor = Accent,
                         contentColor = Color.White,
-                        focusedContainerColor = Color.White,
-                        focusedContentColor = Color.Black,
+                        focusedContainerColor = TextMain,
+                        focusedContentColor = Bg,
                     ),
                 ) {
                     Text(if (scanning) "Đang quét LAN…" else "📡 Tự quét Server trong LAN")

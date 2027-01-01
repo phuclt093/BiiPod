@@ -6,6 +6,11 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -90,10 +95,11 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            BiiPodTheme {
-                val ctx = LocalContext.current
-                val settings by BiiPodSettings.observe(ctx).collectAsState(initial = AppSettingsSnapshot())
-                var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+            val ctx = LocalContext.current
+            val settings by remember(ctx) { BiiPodSettings.observe(ctx) }.collectAsState(initial = AppSettingsSnapshot())
+            var screen by remember { mutableStateOf<Screen>(Screen.Home) }
+            BiiPodTheme(light = settings.lightTheme && screen !is Screen.Play) {
+                var mini by remember { mutableStateOf<Screen.Play?>(null) }
                 var previousScreen by remember { mutableStateOf<Screen>(Screen.Home) }
 
                 LaunchedEffect(settings.mode, settings.serverUrl) {
@@ -104,11 +110,13 @@ class MainActivity : ComponentActivity() {
 
                 fun openVideo(v: VideoItem, queue: List<VideoItem> = emptyList()) {
                     if (screen !is Screen.Play) previousScreen = screen
+                    mini = null
                     screen = Screen.Play(v, queue)
                 }
 
                 fun openUpdate() {
                     if (screen !is Screen.Update) previousScreen = screen
+                    mini = null
                     screen = Screen.Update
                 }
 
@@ -125,16 +133,19 @@ class MainActivity : ComponentActivity() {
                 val current = screen
                 val fullBleed = current is Screen.Play || current is Screen.ServerSetup || current is Screen.Update
 
-                if (current is Screen.Play) {
-                    // Video luôn tràn màn hình (TV cắt mép video là bình thường); chỉ giao diện mới cần lề an toàn.
-                    BiiPodPlayerScreen(
-                        video = current.video,
-                        playlistQueue = current.queue,
-                        onExit = { screen = previousScreen },
-                        onPick = { next, q -> screen = Screen.Play(next, q) },
-                        onOpenChannel = { id, name -> openChannel(id, name) },
-                    )
-                } else TvSafeArea(settings.overscanPercent) {
+                val playback = current as? Screen.Play ?: mini
+                val compact = current !is Screen.Play
+                fun expand() {
+                    mini?.let { openVideo(it.video, it.queue) }
+                }
+                BoxWithConstraints(Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+                    val key = event.nativeKeyEvent
+                    if (mini != null && key.keyCode == android.view.KeyEvent.KEYCODE_MENU) {
+                        if (key.action == android.view.KeyEvent.ACTION_UP) expand()
+                        true
+                    } else false
+                }) {
+                if (compact) TvSafeArea(settings.overscanPercent) {
                 if (fullBleed) {
                     when (current) {
                         Screen.Update -> UpdateScreen(
@@ -233,6 +244,37 @@ class MainActivity : ComponentActivity() {
                 }
                 }
 
+                if (playback != null) {
+                    val frame = if (compact) {
+                        val margin = settings.overscanPercent / 100f
+                        Modifier.align(Alignment.BottomEnd)
+                            .padding(end = maxWidth * margin + 10.dp, bottom = maxHeight * margin + 10.dp)
+                            .width((maxWidth * 0.32f).coerceIn(244.dp, 380.dp))
+                            .aspectRatio(16f / 9f)
+                    } else Modifier.fillMaxSize()
+                    Box(frame) {
+                        BiiPodTheme {
+                            BiiPodPlayerScreen(
+                                video = playback.video,
+                                playlistQueue = playback.queue,
+                                compact = compact,
+                                onMinimize = {
+                                    mini = playback
+                                    screen = previousScreen
+                                },
+                                onExpand = ::expand,
+                                onExit = { if (compact) mini = null else screen = previousScreen },
+                                onPick = { next, q ->
+                                    if (mini != null) mini = Screen.Play(next, q)
+                                    else screen = Screen.Play(next, q)
+                                },
+                                onOpenChannel = ::openChannel,
+                            )
+                        }
+                    }
+                }
+                }
+                BackHandler(enabled = current == Screen.Home && mini != null) { mini = null }
                 BackHandler(enabled = current != Screen.Home && current !is Screen.Play && current != Screen.Update) {
                     screen = when (current) {
                         Screen.ServerSetup -> Screen.Settings

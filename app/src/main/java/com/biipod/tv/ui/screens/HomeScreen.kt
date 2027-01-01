@@ -32,6 +32,7 @@ import com.biipod.tv.ui.components.VideoCard
 import com.biipod.tv.ui.theme.Accent
 import com.biipod.tv.ui.theme.Bg
 import com.biipod.tv.ui.theme.Surface
+import com.biipod.tv.ui.theme.SurfaceElevated
 import com.biipod.tv.ui.theme.TextMain
 import com.biipod.tv.ui.theme.TextSub
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +117,9 @@ fun HomeScreen(
         loadingMore = false
 
         if (selectedTopicKey == "all") {
-            loadNextBatch(forceRefresh = refreshNonce > 0)
+            do {
+                loadNextBatch(forceRefresh = refreshNonce > 0)
+            } while (rows.isEmpty() && loadedCount < BIIPOD_TOPICS.size)
         } else {
             val topic = HOME_FILTER_TOPICS.firstOrNull { it.key == selectedTopicKey } ?: HOME_FILTER_TOPICS.first()
             val resp = BiiPodRepository.feed(ctx, topic, forceRefresh = refreshNonce > 0)
@@ -126,7 +129,7 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(listState, rows.size, selectedTopicKey) {
+    LaunchedEffect(listState, rows.size, loadedCount, selectedTopicKey, refreshNonce, settings.mode, settings.serverUrl) {
         if (selectedTopicKey != "all") return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
             .distinctUntilChanged()
@@ -142,7 +145,7 @@ fun HomeScreen(
     Column(
         Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF222B40), Bg, Bg)))
+            .background(Brush.verticalGradient(listOf(SurfaceElevated, Bg, Bg)))
     ) {
         // 1 hàng duy nhất ở trên: Logo + 6 bộ lọc tinh gọn + nút ↻ nhỏ gọn
         Row(
@@ -152,7 +155,10 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("BiiPod", color = Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Column {
+                Text("BiiPod", color = Accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                if (settings.seasonal) HolidayLabel()
+            }
 
             if (shortsOnly) {
                 Text("Shorts", modifier = Modifier.weight(1f), color = TextMain, fontSize = 20.sp)
@@ -225,13 +231,14 @@ fun HomeScreen(
                         VideoShelf(
                             title = "Tiếp tục xem",
                             videos = unfinished,
+                            large = settings.largeCards,
                             onPick = onPick,
                         )
                     }
                 }
 
                 items(recommendations, key = { it.first }) { (label, videos) ->
-                    VideoShelf(title = label, videos = videos, onPick = onPick)
+                    VideoShelf(title = label, videos = videos, large = settings.largeCards, onPick = onPick)
                 }
 
                 if (loadingMore) {
@@ -251,6 +258,7 @@ fun HomeScreen(
 
 @Composable
 private fun VideoShelf(
+    large: Boolean,
     title: String,
     videos: List<VideoItem>,
     onPick: (VideoItem) -> Unit,
@@ -258,13 +266,15 @@ private fun VideoShelf(
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         // Chừa một phần ảnh kế tiếp để gợi ý cuộn ngang.
         val available = maxWidth.value - 16f
-        val count = (available / 175f).toInt().coerceIn(3, 8)
+        val count = (available / (if (large) 238f else 175f)).toInt().coerceIn(2, 8)
         val scrollable = videos.size > count
         val preview = if (scrollable) available * 0.06f else 16f
         val gaps = if (scrollable) count else count - 1
         val cardWidth = ((available - preview - gaps * 8f) / count).toInt().coerceIn(128, 300)
         Column {
             Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(4.dp, 18.dp).background(Accent, androidx.compose.foundation.shape.CircleShape))
+                Spacer(Modifier.width(9.dp))
                 Text(
                     text = title,
                     color = TextMain,
@@ -301,8 +311,8 @@ private fun FilterTab(
         colors = ButtonDefaults.colors(
             containerColor = if (selected) Accent else Surface,
             contentColor = if (selected) Bg else TextMain,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color.Black,
+            focusedContainerColor = TextMain,
+            focusedContentColor = Bg,
         ),
     ) {
         Text(label, maxLines = 1, fontSize = 14.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
