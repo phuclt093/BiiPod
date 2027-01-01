@@ -584,7 +584,7 @@ nav.suite a.on { background: rgba(255,59,92,.18); color: #ff7a59; border: 1px so
 @keyframes bii-pulse { to { opacity:.52 } }
 @keyframes bii-spin { to { transform:rotate(1turn) } }
 @media(prefers-reduced-motion:no-preference) {
-  .vcard,.channel-card { animation:bii-enter .24s ease-out var(--delay,0ms) backwards }
+  .grid > :is(.vcard,.channel-card):nth-child(-n+12) { animation:bii-enter .28s cubic-bezier(.2,.75,.25,1) var(--delay,0ms) backwards }
   .watch-stage.open .watch-details,.playback-error,.filter-panel.open,.player-dock.miniplayer { animation:bii-enter .2s ease-out }
   .loading-card { animation:bii-pulse .85s ease-in-out infinite alternate }
   .playback-loading::before { animation:bii-spin .85s linear infinite }
@@ -710,7 +710,7 @@ html.shorts-open, html.shorts-open body { overflow: hidden; overscroll-behavior:
 }
 .sv-meta { margin-top: 4px; font-size: 12.5px; color: rgba(255,255,255,.75); }
 .sv-progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; z-index: 6; background: rgba(255,255,255,.22); }
-.sv-progress i { display: block; height: 100%; width: 0; background: #ff2d55; transition: width .25s linear; }
+.sv-progress i { display: block; height: 100%; width:100%; transform-origin:left; transform:scaleX(0); background:#ff2d55; transition:transform .25s linear; }
 .sv-actions { display: flex; flex-direction: column; gap: 16px; padding-bottom: 6px; }
 .sv-act {
   display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
@@ -831,3 +831,53 @@ html.shorts-open, html.shorts-open body { overflow: hidden; overscroll-behavior:
   contain-intrinsic-block-size:auto 250px;
 }
 .grid > .short-card:nth-child(n+25) { contain-intrinsic-block-size:auto 480px }
+
+/* Web 29 */
+.search-drop { max-height:min(56dvh,390px); overflow:auto; overscroll-behavior:contain }
+.hint-pick { flex:1; min-width:0; text-align:left; padding:5px; font:inherit; color:inherit; background:none; border:0; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.sdrop-row.selected { background:var(--panel-hover); box-shadow:inset 3px 0 #ff4b73 }
+.vcard { position:relative; transition:transform .22s cubic-bezier(.2,.8,.2,1),border-color .16s }
+.feed-menu { position:absolute; right:7px; top:7px; background:#121724ed; color:white; border-radius:14px; text-align:right }
+.feed-menu summary { display:inline-block; cursor:pointer; padding:6px 10px; letter-spacing:2px; list-style:none }
+.feed-menu button { display:block; width:100%; text-align:left; padding:10px 14px; border:0; background:none; color:inherit; cursor:pointer }
+.feed-menu button:is(:hover,:focus-visible) { background:#ffffff21 }
+.feed-menu[open] { z-index:3; overflow:hidden; box-shadow:0 6px 22px #0004 }
+.player-dock.miniplayer { left:var(--mini-x,auto); top:var(--mini-y,auto) }
+.player-dock.miniplayer[style*="--mini-x"] { bottom:auto; right:auto }
+.mini-title { cursor:grab; user-select:none; touch-action:none }
+.mini-title:active { cursor:grabbing }
+@media(min-width:801px) {
+  .player-dock.miniplayer { resize:horizontal; min-width:310px; max-width:min(640px,80vw) }
+}
+@media(max-width:700px) {
+  .sidebar { position:fixed; inset:auto 0 0; z-index:48; background:var(--bg-2); padding:9px 10px calc(9px + env(safe-area-inset-bottom)); border-top:1px solid var(--border); scroll-snap-type:x proximity }
+  .sidebar .side-btn { flex:none; scroll-snap-align:start; min-height:38px }
+  .shell { padding-bottom:calc(70px + env(safe-area-inset-bottom)) }
+  .player-dock.miniplayer { bottom:calc(66px + env(safe-area-inset-bottom)) }
+  .search-drop { max-height:42dvh }
+}
+@keyframes bii-pop { from { opacity:0; transform:translateY(-6px) scale(.985) } }
+@keyframes bii-sheet { from { opacity:.3; transform:translateY(14px) scale(.98) } }
+@media(prefers-reduced-motion:no-preference) {
+  .search-drop.open,.feed-menu[open] { animation:bii-pop .18s ease-out; transform-origin:top }
+  #skins[open],.modal-bg.open .modal,.player-dock.miniplayer { animation:bii-sheet .24s cubic-bezier(.18,.8,.25,1) }
+  .watch-stage.open:not(.mini-mode) .watch-details,.state-box { animation:bii-enter .24s ease-out }
+  .btn,.chip,.side-btn,.rel-item { transition:transform .16s ease-out,background-color .16s,color .16s }
+  :is(.btn,.chip,.side-btn,.rel-item):active { transform:scale(.97) }
+  .loading-card:nth-child(even) { animation-delay:-.32s }
+}
+@media(hover:none) {
+  .vcard:hover,.vcard:hover .thumb-wrap img { transform:none }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important }
+}
+.lite :is(.grid > *, .player-dock,.search-drop,.modal,.feed-menu) { animation:none!important; transition:none!important }
+
+.watch-stage.music-mode:not(.mini-mode) .player-dock { max-width:520px; margin-inline:auto }
+.watch-stage.music-mode:not(.mini-mode) :is(.desc-box,#relatedList) { display:none!important }
+#musicMode[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--accent) }
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.lite) .watch-stage.open:not(.mini-mode) .player-dock { animation:bii-enter .22s ease-out }
+  html:not(.lite) .rel-item.playing { animation:bii-pop .18s ease-out }
+}

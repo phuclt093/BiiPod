@@ -729,3 +729,28 @@ test('stale category appears immediately and refreshes for next visit', async t 
   assert.equal(calls.length,2);
   assert.match($('videoGrid').textContent,/New/);
 });
+
+test('Vietnamese hints match unaccented typing and can be selected with keys', t => {
+  const {w, $} = setup(t);
+  const input = $('searchInput');
+  input.value = 'son tung';
+  input.dispatchEvent(new w.Event('input'));
+  input.dispatchEvent(new w.KeyboardEvent('keydown', {key:'ArrowDown'}));
+  assert.match($('searchDrop').querySelector('.selected').textContent, /Sơn Tùng/);
+  input.dispatchEvent(new w.KeyboardEvent('keydown', {key:'Enter'}));
+  assert.equal(input.value, 'Sơn Tùng M-TP');
+  assert.ok(!$('searchDrop').classList.contains('open'));
+});
+
+test('skip remote hints for pasted links or disabled suggestions', async t => {
+  const {w, $, calls} = setup(t);
+  const count = calls.length;
+  for (const value of ['youtu.be/abcd', 'nhac']) {
+    if (value === 'nhac') $('onlineHints').click();
+    $('searchInput').value = value;
+    $('searchInput').dispatchEvent(new w.Event('input'));
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  assert.equal(calls.length, count);
+  assert.match($('searchDrop').textContent, /Nhạc/);
+});

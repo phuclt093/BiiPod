@@ -1,5 +1,5 @@
-const CACHE_NAME = 'biipod-shell-v28';
-const SHELL = ['/', '/index.html', '/styles.css?v=28', '/app.js?v=28', '/skins.js?v=28', '/icon.svg', '/download.html'];
+const CACHE_NAME = 'biipod-shell-v29';
+const SHELL = ['/', '/index.html', '/styles.css?v=29', '/app.js?v=29', '/skins.js?v=29', '/icon.svg', '/download.html'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(SHELL)).catch(() => {}));
@@ -8,7 +8,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('biipod-shell-') && k !== CACHE_NAME).map((k) => caches.delete(k))))
   );
   self.clients.claim();
 });

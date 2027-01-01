@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="preconnect" href="https://i.ytimg.com" />
   <link rel="preconnect" href="https://www.youtube-nocookie.com" />
-  <link rel="stylesheet" href="styles.css?v=28" />
+  <link rel="stylesheet" href="styles.css?v=29" />
 </head>
 <body>
   <nav class="suite" aria-label="Bộ công cụ Pod">
@@ -25,7 +25,7 @@
   <header class="topbar">
     <a class="brand" href="index.html" id="brandHome">
       <img src="icon.svg" alt="" width="30" height="30" />
-      <span>BiiPod<small id="webVersion" title="Phiên bản giao diện web">WEB v28</small></span>
+      <span>BiiPod<small id="webVersion" title="Phiên bản giao diện web">WEB v29</small></span>
     </a>
 
     <div class="search-wrap">
@@ -59,9 +59,11 @@
       <button type="button" value="dark"><span aria-hidden="true">☾</span> Đen</button>
     </div>
     <label class="holiday-setting"><input type="checkbox" id="holidayToggle" checked /> Họa tiết ngày lễ</label>
+    <label class="holiday-setting"><input type="checkbox" id="onlineHints" checked /> Gửi từ đang gõ tới Google để gợi ý YouTube</label>
+    <button class="btn sm ghost" type="button" id="restoreFeedItems" hidden>Khôi phục đề xuất đã ẩn</button>
     <p id="skinNote" aria-live="polite"></p>
   </dialog>
-  <script src="skins.js?v=28"></script>
+  <script src="skins.js?v=29"></script>
 
   <div class="shell">
     <aside class="sidebar" aria-label="Điều hướng BiiPod">
@@ -106,6 +108,10 @@
             <div class="player-mode-bar" id="playerModeBar">
               <span id="playerModeStatus" style="color:#98a2bc;">Nguồn phát: <strong style="color:#fff;">Tự động</strong></span>
               <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                <button class="btn sm ghost" type="button" id="musicMode" aria-pressed="false">Nghe nhạc</button>
+                <select id="sleepTimer" aria-label="Hẹn giờ dừng phát">
+                  <option value="0">Hẹn giờ</option><option value="15">15 phút</option><option value="30">30 phút</option><option value="60">60 phút</option>
+                </select>
                 <select id="selQuality" style="display:none;" aria-label="Chất lượng video"></select>
                 <button type="button" class="btn sm ghost" id="btnSwitchSource">Đổi nguồn phát</button>
                 <a id="openOriginal" class="btn sm ghost" target="_blank" rel="noopener noreferrer">Mở trang gốc ↗</a>
@@ -408,6 +414,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="app.js?v=28"></script>
+  <script src="app.js?v=29"></script>
 </body>
 </html>
